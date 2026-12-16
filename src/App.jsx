@@ -7,7 +7,7 @@ import { play, unlockAudio, isMuted, setMuted, keepAwake } from "./sfx.js";
 import { LANGS, detectLang, saveLang, makeT, randomTeamName, defaultDeck } from "./i18n.js";
 import {
   RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon,
-  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, MoonIcon, ZapIcon, FireIcon, StarIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
+  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, MoonIcon, ZapIcon, FireIcon, StarIcon, CrownIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
 } from "./pixel.jsx";
 import { CSS } from "./styles.js";
 import { currentTheme, setTheme, applyTheme, watchSystemTheme } from "./theme.js";
@@ -1306,51 +1306,67 @@ function Endgame({ v, onHost }) {
       else { await navigator.clipboard.writeText(text); setShared(true); setTimeout(() => setShared(false), 1600); }
     } catch {}
   };
+  const tie = winners.length > 1;
+  const margin = !tie && ranked[1] ? top - total(ranked[1].id) : 0;
+  const cast = v.onePhone ? [] : (v.cast || []).filter((p) => winners.some((w) => w.id === p.teamId)).slice(0, 8);
+  const cell = (t, r) => (v.scores[t.id] || [])[r.n - 1] ?? 0;
+  const roundBest = rounds.map((r) => Math.max(...ranked.map((t) => cell(t, r))));
   return (
-    <div className="fb-card fb-stack fb-end">
+    <div className="fb-stack fb-endwrap">
       <Confetti />
-      <div className="fb-endhead" style={{ "--tc": winners[0].color }}>
+      <header className="fb-winposter">
+        <span className="fb-posterkick">{tr("end.gameOver")}</span>
         <span className="fb-trophy"><TrophyIcon /></span>
-        <div className="fb-uplabel">{tr("end.gameOver")}</div>
-        <FitText className="fb-h1 fb-xl fb-tct" style={{ "--tc": winners[0].color }} text={winners.length > 1 ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} min={20} />
+        <FitText className="fb-winname" text={tie ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} max={84} min={30} />
+        <p className="fb-winsub">{tie ? tr("end.tieLine", { names: winners.map((w) => w.name).join(" + ") }) : margin === 1 ? tr("end.wonByOne") : tr("end.wonBy", { n: margin })}</p>
+        {cast.length > 0 && (
+          <div className="fb-cast">{cast.map((p) => <span key={p.id}><MurrayPix size={44} seed={p.id} /><i>{p.name}</i></span>)}</div>
+        )}
+      </header>
+      <div className="fb-card fb-stack fb-end">
+        {ranked.map((t, i) => {
+          const first = total(t.id) === top;
+          return (
+            <div className={`fb-rankrow ${first ? "top" : ""}`} key={t.id}
+              style={{ "--tc": t.color, "--w": `${top ? Math.round((total(t.id) / top) * 100) : 0}%`, animationDelay: `${(ranked.length - 1 - i) * 0.3}s` }}>
+              <span className="fb-rank">{first ? <CrownIcon /> : i + 1}</span>
+              <span className="fb-rankname">{t.name}{t.id === v.myTeamId && <span className="fb-youtag" style={{ background: t.color }}>{tr("common.you")}</span>}</span>
+              <span className="fb-ranktotal">{total(t.id)}</span>
+            </div>
+          );
+        })}
+        {(v.mvp || v.bestTurn || v.toughest?.length > 0) && (
+          <div className="fb-awards">
+            {v.mvp && (
+              <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.mvp.teamId)?.color }}>
+                <span className="fb-awardico"><StarIcon /></span>
+                <span className="fb-awardtext"><span className="fb-h2">{tr("end.mvp")}</span><b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b></span>
+              </div>
+            )}
+            {v.bestTurn && (
+              <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.bestTurn.teamId)?.color }}>
+                <span className="fb-awardico"><FireIcon /></span>
+                <span className="fb-awardtext"><span className="fb-h2">{tr("end.bestTurn")}</span><b>{tr("end.bestTurnLine", { name: v.bestTurn.name, n: v.bestTurn.n })}</b></span>
+              </div>
+            )}
+            {v.toughest?.length > 0 && (
+              <div className="fb-award wide" style={{ "--tc": "var(--ink)" }}>
+                <span className="fb-awardico"><AlarmIcon /></span>
+                <span className="fb-awardtext"><span className="fb-h2">{tr("end.toughest")}</span>
+                  <span className="fb-recapwords">{v.toughest.map((w) => <span key={w.word}>{w.word} <i>{tr("end.secs", { n: w.secs })}</i></span>)}</span></span>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="fb-scroll"><table className="fb-table">
+          <thead><tr><th aria-label={tr("end.team")} />{rounds.map((r) => <th key={r.n} title={tr(`round.${r.n}.name`)}><span className="fb-thico" style={{ background: r.accent }}><RoundIcon n={r.n} /></span></th>)}<th>{tr("end.total")}</th></tr></thead>
+          <tbody>{ranked.map((t) => <tr key={t.id}><td className="fb-tct" style={{ "--tc": t.color }}>{t.name}</td>{rounds.map((r, k) => <td key={r.n} className={cell(t, r) > 0 && cell(t, r) === roundBest[k] ? "best" : ""}>{cell(t, r)}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
+        </table></div>
       </div>
-      {ranked.map((t, i) => (
-        <div className={`fb-rankrow ${total(t.id) === top ? "top" : ""}`} key={t.id} style={{ "--tc": t.color, "--w": `${top ? Math.round((total(t.id) / top) * 100) : 0}%` }}>
-          <span className="fb-rank">{i + 1}</span>
-          <span className="fb-rankname">{t.name}{t.id === v.myTeamId && <span className="fb-youtag" style={{ background: t.color }}>{tr("common.you")}</span>}</span>
-          <span className="fb-ranktotal">{total(t.id)}</span>
-        </div>
-      ))}
-      {(v.mvp || v.bestTurn) && (
-        <div className="fb-awards">
-          {v.mvp && (
-            <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.mvp.teamId)?.color }}>
-              <span className="fb-awardico"><StarIcon /></span>
-              <span className="fb-awardtext"><span className="fb-h2">{tr("end.mvp")}</span><b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b></span>
-            </div>
-          )}
-          {v.bestTurn && (
-            <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.bestTurn.teamId)?.color }}>
-              <span className="fb-awardico"><FireIcon /></span>
-              <span className="fb-awardtext"><span className="fb-h2">{tr("end.bestTurn")}</span><b>{tr("end.bestTurnLine", { name: v.bestTurn.name, n: v.bestTurn.n })}</b></span>
-            </div>
-          )}
-        </div>
-      )}
-      {v.toughest?.length > 0 && (
-        <div className="fb-tough">
-          <span className="fb-h2">{tr("end.toughest")}</span>
-          <div className="fb-recapwords">{v.toughest.map((w) => <span key={w.word}>{w.word} <i>{tr("end.secs", { n: w.secs })}</i></span>)}</div>
-        </div>
-      )}
-      <div className="fb-scroll"><table className="fb-table">
-        <thead><tr><th>{tr("end.team")}</th>{rounds.map((r) => <th key={r.n} title={tr(`round.${r.n}.name`)}><span className="fb-th2"><RoundIcon n={r.n} className="fb-pixicon-th" /></span></th>)}<th>{tr("end.total")}</th></tr></thead>
-        <tbody>{ranked.map((t) => <tr key={t.id}><td className="fb-tct" style={{ "--tc": t.color }}>{t.name}</td>{rounds.map((r) => <td key={r.n}>{(v.scores[t.id] || [])[r.n - 1] ?? 0}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
-      </table></div>
       {onHost ? (<>
-        <button className="fb-btn fb-big" onClick={() => onHost("PLAY_AGAIN")}><RepeatIcon className="fb-ico-l" />{tr("end.again")}</button>
+        <button className="fb-btn fb-big fb-start" onClick={() => onHost("PLAY_AGAIN")}><RepeatIcon className="fb-ico-l" />{tr("end.again")}</button>
         <button className="fb-btn fb-ghost" onClick={() => onHost("NEW_GAME")}>{tr("end.newWords")}</button>
-      </>) : <p className="fb-tiny fb-centertext">{tr("end.waitHost")}</p>}
+      </>) : <p className="fb-endwait">{tr("end.waitHost")}</p>}
       <button className="fb-btn fb-ghost" onClick={share}>{shared ? <>{tr("end.shared")}<CheckIcon className="fb-ico-r" /></> : <><ShareIcon className="fb-ico-l" />{tr("end.share")}</>}</button>
     </div>
   );

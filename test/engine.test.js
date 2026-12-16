@@ -627,6 +627,7 @@ describe("recap, stats and new games", () => {
     n = reducer(n, { type: "CORRECT", fromId: giver.id });
     n = reducer(n, { type: "CORRECT", fromId: giver.id });
     expect(viewFor(n, "p2").bestTurn).toBeNull(); // only on the final scoreboard
+    expect(viewFor(n, "p2").cast).toEqual([]);
     n = reducer(n, { type: "TICK", seconds: 999 });
     expect(n.bestTurn).toEqual({ pid: giver.id, teamId: giver.teamId, n: 3 });
     const second = claim(n);
@@ -636,6 +637,7 @@ describe("recap, stats and new games", () => {
     expect(viewFor(n, "p2").lastTurn.tookLead).toBe(false); // 3-1: still behind
     n = reducer(n, { type: "END_GAME" });
     expect(viewFor(n, "p2").bestTurn).toEqual({ name: giver.name, n: 3, teamId: giver.teamId });
+    expect(viewFor(n, "p2").cast.map((p) => p.id).sort()).toEqual(n.players.filter((p) => p.teamId).map((p) => p.id).sort());
     expect(reducer(n, { type: "PLAY_AGAIN" }).bestTurn).toBeNull();
   });
   it("SHUFFLE_TEAMS deals everyone out evenly", () => {

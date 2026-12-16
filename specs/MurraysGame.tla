@@ -172,10 +172,26 @@ Unpause ==
   /\ running' = TRUE /\ paused' = FALSE
   /\ UNCHANGED <<phase, deck, discard, hand, round, up, giver, ticks, score, turnWords, undoable>>
 
+\* PLAY_AGAIN (host, from the final scoreboard): same words, everything else fresh
+PlayAgain ==
+  /\ phase = "endgame"
+  /\ deck' \in Shuffles(Cards)
+  /\ phase' = "ready" /\ discard' = <<>> /\ hand' = None /\ round' = 1
+  /\ up' = FirstUp /\ giver' = None /\ running' = FALSE /\ ticks' = TurnTicks
+  /\ score' = [t \in Teams |-> 0] /\ turnWords' = <<>> /\ undoable' = 0 /\ paused' = FALSE
+
+\* NEW_GAME (host, from the final scoreboard): back to the lobby for new words
+NewGame ==
+  /\ phase = "endgame"
+  /\ phase' = "lobby" /\ deck' = <<>> /\ discard' = <<>> /\ hand' = None
+  /\ round' = 1 /\ up' = FirstUp /\ giver' = None /\ running' = FALSE /\ ticks' = TurnTicks
+  /\ score' = [t \in Teams |-> 0] /\ turnWords' = <<>> /\ undoable' = 0 /\ paused' = FALSE
+
 Done == phase = "endgame" /\ UNCHANGED vars
 
 Next == Start \/ (\E p \in Players : Claim(p)) \/ Correct \/ Undo \/ Skip
-        \/ Tick \/ Resume \/ ForceNext \/ EndGame \/ Pause \/ Unpause \/ Done
+        \/ Tick \/ Resume \/ ForceNext \/ EndGame \/ Pause \/ Unpause
+        \/ PlayAgain \/ NewGame \/ Done
 
 \* Fairness for the liveness check: people do tap, and the clock does run.
 Fairness == /\ WF_vars(Start) /\ WF_vars(\E p \in Players : Claim(p))

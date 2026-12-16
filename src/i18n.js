@@ -150,6 +150,7 @@ const STRINGS = {
     },
     end: {
       tie: "It's a tie!", wins: ({ team }) => `${team} wins!`,
+      wonBy: ({ n }) => `Won by ${n}`, wonByOne: "Won by a single word!", tieLine: ({ names }) => `${names} share the win`,
       roundByRound: "Round-by-round", team: "Team", total: "Total", gameOver: "Game over",
       toughest: "Toughest words", secs: ({ n }) => `${n}s`,
       mvp: "Best clue-giver", mvpLine: ({ name, n }) => `${name} · ${n} words`,
@@ -300,6 +301,7 @@ const STRINGS = {
     },
     end: {
       tie: "Uavgjort!", wins: ({ team }) => `${team} vinner!`,
+      wonBy: ({ n }) => `Vant med ${n}`, wonByOne: "Vant med ett eneste ord!", tieLine: ({ names }) => `${names} deler seieren`,
       roundByRound: "Runde for runde", team: "Lag", total: "Totalt", gameOver: "Spillet er over",
       toughest: "De vanskeligste ordene", secs: ({ n }) => `${n}s`,
       mvp: "Beste hintgiver", mvpLine: ({ name, n }) => `${name} · ${n} ord`,
