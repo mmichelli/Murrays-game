@@ -620,6 +620,43 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 .fb-arrchip svg{margin-bottom:-2px;}
 @media (prefers-reduced-motion:reduce){.fb-avatar.bounce svg,.fb-codetiles span.cur::after{animation:none;}}
 
+/* ---- final scoreboard: a winners' poster, then the reveal ---- */
+.fb-endwrap{position:relative;gap:16px;}
+.fb-endwrap>*:not(.fb-confetti){position:relative;z-index:1;}
+.fb-endwrap>.fb-card{box-shadow:8px 8px 0 var(--stageshadow);overflow:visible;}
+.fb-endwrap>.fb-btn{box-shadow:6px 6px 0 var(--stageshadow);}
+.fb-winposter{display:flex;flex-direction:column;align-items:center;gap:11px;text-align:center;color:#fff;padding:4px 0 6px;}
+.fb-winposter .fb-trophy{width:78px;height:78px;background:#fff;color:#14181D;border-color:#14181D;box-shadow:6px 6px 0 #14181D;border-radius:10px;}
+.fb-winposter .fb-trophy .fb-pixicon{width:50px;height:50px;}
+.fb-winname{margin:4px 0 0;font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;text-transform:uppercase;line-height:.95;letter-spacing:.01em;color:#fff;text-shadow:5px 5px 0 #14181D;max-width:100%;}
+.fb-winsub{margin:0;font-family:'Space Mono',monospace;font-weight:700;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;background:#14181D;color:#fff;padding:5px 12px;border-radius:4px;transform:rotate(-1.5deg);}
+.fb-cast{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px;margin-top:8px;}
+.fb-cast>span{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;}
+.fb-cast svg{display:block;animation:fbbounce .55s ease-in-out infinite alternate;}
+.fb-cast>span:nth-child(even) svg{animation-delay:.27s;}
+.fb-cast i{font-style:normal;font-weight:800;font-size:12px;background:#fff;color:#14181D;border:2px solid #14181D;border-radius:999px;padding:1px 9px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb-endwrap .fb-rankrow{animation:fbrise .5s cubic-bezier(.2,.9,.3,1.2) both;}
+@keyframes fbrise{from{opacity:0;transform:translateY(16px) scale(.96);}to{opacity:1;transform:none;}}
+.fb-endwrap .fb-rankrow.top{background:var(--tc);color:#fff;padding:15px 14px;box-shadow:5px 5px 0 var(--shadow);}
+.fb-endwrap .fb-rankrow.top::before{display:none;}
+.fb-endwrap .fb-rankrow.top .fb-rank{color:#fff;width:26px;}
+.fb-endwrap .fb-rankrow.top .fb-rank .fb-pixicon{width:24px;height:24px;vertical-align:-5px;}
+.fb-endwrap .fb-rankrow.top .fb-rankname{font-size:18px;}
+.fb-endwrap .fb-rankrow.top .fb-ranktotal,[data-theme=dark] .fb-endwrap .fb-rankrow.top .fb-ranktotal{color:#fff;font-size:34px;text-shadow:2px 2px 0 #14181D;}
+.fb-endwrap .fb-rankrow.top .fb-youtag{background:#fff!important;color:#14181D;}
+.fb-award.wide{grid-column:1 / -1;}
+.fb-award .fb-recapwords{justify-content:flex-start;margin-top:2px;}
+.fb-award .fb-recapwords i{font-style:normal;font-family:'Space Mono',monospace;font-weight:400;font-size:11px;color:var(--muted);margin-left:3px;}
+.fb-award.wide .fb-awardico{color:var(--panel);}
+.fb-thico{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:5px;border:2px solid var(--ink);color:#fff;}
+.fb-thico .fb-pixicon{width:15px;height:15px;vertical-align:0;}
+@media (max-width:370px){.fb-thico{width:19px;height:19px;border-width:1.5px;}.fb-thico .fb-pixicon{width:13px;height:13px;}.fb-endwrap .fb-table th,.fb-endwrap .fb-table td{padding:8px 2px;}}
+.fb-table td{color:var(--muted);}.fb-table td.fb-tct{color:var(--tc);}
+.fb-table td.best{color:var(--ink);font-weight:700;background:color-mix(in srgb, var(--amber) 28%, transparent);}
+.fb-table td:last-child{color:var(--ink);}
+.fb-endwait{margin:0;text-align:center;color:#fff;font-family:'Space Mono',monospace;font-weight:700;font-size:12.5px;}
+@media (prefers-reduced-motion:reduce){.fb-cast svg,.fb-endwrap .fb-rankrow{animation:none;}}
+
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
   --paper:#0F1215; --panel:#191E24; --slip:#232A32; --ink:#EDF0F3; --muted:#9BA4AE; --line:#343D47;

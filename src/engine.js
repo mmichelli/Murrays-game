@@ -409,6 +409,8 @@ export function viewFor(s, pid) {
     suggested: s.phase === "ready" && !passed && upNext && teamPlayers(s, s.activeTeamIdx).length > 1 ? { id: upNext.id, name: upNext.name } : null,
     mvp: best ? { name: best.name, words: stats[best.id].words, teamId: best.teamId } : null,
     paused: !!s.paused,
+    // Who played for whom - for the cast on the final scoreboard.
+    cast: s.phase === "endgame" ? s.players.filter((p) => p.teamId).map((p) => ({ id: p.id, name: p.name, teamId: p.teamId })) : [],
     // The words that ate the most clock - revealed only on the final scoreboard.
     toughest: s.phase === "endgame"
       ? Object.entries(s.cardTime || {}).filter(([, t]) => t >= 5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word, secs]) => ({ word, secs }))

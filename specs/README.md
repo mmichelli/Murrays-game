@@ -4,10 +4,14 @@ Two small [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models of the p
 
 | Spec | Models | Properties checked |
 |---|---|---|
-| [`MurraysGame.tla`](MurraysGame.tla) | The turn / bowl state machine: `reducer` in [`src/engine.js`](../src/engine.js) from `START_GAME` on - claim, correct, undo, skip, the clock, pausing, round changes, host overrides, every possible shuffle. | **CardConservation** - every word is in exactly one of deck / discard / hand. **ScoreMatchesCards** - the scoreboard equals the cards actually won. **GiverHasCard** - nobody is on the clock with no card. **UndoSound** - undo only reaches cards scored this turn. **PauseSound** - a paused turn is frozen in place (same giver, same card, nothing scored). **GiverOnTeam**, **ClockSound**, **TypeOK**. Liveness **GameEnds** - with fair play the game always reaches the final scoreboard. |
+| [`MurraysGame.tla`](MurraysGame.tla) | The turn / bowl state machine: `reducer` in [`src/engine.js`](../src/engine.js) from `START_GAME` on - claim, correct, undo, skip, the clock, pausing, round changes, host overrides, rematches (play again / new game), every possible shuffle. | **CardConservation** - every word is in exactly one of deck / discard / hand. **ScoreMatchesCards** - the scoreboard equals the cards actually won. **GiverHasCard** - nobody is on the clock with no card. **UndoSound** - undo only reaches cards scored this turn. **PauseSound** - a paused turn is frozen in place (same giver, same card, nothing scored). **GiverOnTeam**, **ClockSound**, **TypeOK**. Liveness **GameEnds** - with fair play the game always reaches the final scoreboard. |
 | [`Seats.tla`](Seats.tla) | Seats and reconnects: `createHostHub` - phones redialling on fresh channels, close notices arriving late, lobby pruning, the host page reloading. | **FlagMatchesChannel** - a player's `connected` flag always agrees with the hub's channel table. **NewestChannelWins** - a stale close can't knock a reconnected phone offline. **NoDeadChannelKept**, **ConnectedHaveSeats**. |
 
 `MCGame.tla` + `MCGame.cfg` (safety, all house rules on) and `MCGameLive.cfg` (liveness, classic rules) are the model-checking harness: three words, three groups (one empty), three players.
+
+## What these do not cover
+
+The specs model orderings in the turn engine and the seat table - nothing else. Not modelled: the lobby (adding and removing words, editing groups, house rules), what each phone is allowed to see, the awards and stats, the guest's own reconnect logic, and the whole UI. Those are covered by the unit tests in `test/` (word privacy, lobby rules, awards) and by browser playthroughs, not by TLC.
 
 ## Run
 
