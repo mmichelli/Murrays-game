@@ -1224,37 +1224,71 @@ function WordSlip({ word, onClick }) {
     </div>
   );
 }
+// A fat time bar for the clue-giver: readable from the corner of your eye
+// while you are busy acting, and it leaves the middle of the screen to the word.
+function TimeBar({ timeLeft, total, paused }) {
+  const t = useT();
+  const zone = timeLeft <= 10 ? "red" : timeLeft <= 20 ? "yellow" : "green";
+  const low = timeLeft <= 10 && timeLeft > 0 && !paused;
+  return (
+    <div className={`fb-tbar ${zone} ${low ? "pulse" : ""} ${paused ? "paused" : ""}`} role="timer" aria-label={t("timer.secsLeft", { n: timeLeft })}>
+      <span className="fb-tbarsecs" key={low ? timeLeft : "s"}>{timeLeft}</span>
+      <div className="fb-tbartrack"><i style={{ width: `${Math.max(0, Math.min(1, timeLeft / total)) * 100}%` }} /></div>
+    </div>
+  );
+}
 function Play({ v, onIntent, optimistic }) {
   const tr = useT();
   const r = v.round;
   const { shown, canBuffer, bump } = useGiverWord(v, optimistic);
   const onCorrect = () => { onIntent("CORRECT"); if (optimistic && canBuffer) bump(); };
-  return (
-    <div className="fb-card fb-stack">
-      <div className="fb-playhead">
-        <RoundLine r={r} />
-        <span className={`fb-turncount ${v.turnCount >= 3 ? "hot" : ""}`} key={v.turnCount} style={{ "--tc": v.teamUpColor }}>{v.turnCount >= 3 && <FireIcon />}<b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
-      </div>
-      <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} compact={v.isActive} paused={v.paused} />
-      {v.paused && <div className="fb-pausedbar" role="status"><b>{tr("play.paused")}</b> {tr("play.pausedHint")}</div>}
-      {v.isActive ? (<>
+  const head = (
+    <div className="fb-cocktop">
+      <span className="fb-cockround"><RoundIcon n={r.n} /> {tr(`round.${r.n}.name`)}</span>
+      <span className={`fb-turncount ${v.turnCount >= 3 ? "hot" : ""}`} key={v.turnCount}>{v.turnCount >= 3 && <FireIcon />}<b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
+    </div>
+  );
+  const pausedBar = v.paused && <div className="fb-pausedbar" role="status"><b>{tr("play.paused")}</b> {tr("play.pausedHint")}</div>;
+  // The clue-giver gets a cockpit: clock on top, the word in the middle, and
+  // the buttons docked under the thumb. No scoreboard, no chrome.
+  if (v.isActive) return (
+    <div className="fb-cockpit">
+      {v.turnCount > 0 && <div className="fb-hit" key={v.turnCount} aria-hidden="true" />}
+      {head}
+      <TimeBar timeLeft={v.timeLeft} total={v.turnSeconds} paused={v.paused} />
+      {pausedBar}
+      <div className="fb-cockmid">
         <WordSlip word={shown} onClick={v.paused ? undefined : onCorrect} />
-        <Rules r={r} tight />
-        <button className="fb-btn fb-correct" disabled={v.paused} onClick={onCorrect}>{tr("play.correct")}</button>
+        <p className="fb-cockrule"><b>{tr("rules.never")}</b> {tr(`round.${r.n}.restrict`)}</p>
+      </div>
+      <div className="fb-dock">
         <div className="fb-row fb-turnbtns">
-          <button className="fb-btn fb-ghost fb-small" disabled={!v.canUndo} onClick={() => onIntent("UNDO")}><UndoIcon className="fb-ico-l" />{tr("play.undo")}</button>
-          {v.skips && <button className="fb-btn fb-ghost fb-small" disabled={!v.canSkip} onClick={() => onIntent("SKIP")}>{tr("play.skip")}<SkipIcon className="fb-ico-r" /></button>}
+          <button className="fb-btn fb-small" disabled={!v.canUndo} onClick={() => onIntent("UNDO")}><UndoIcon className="fb-ico-l" />{tr("play.undo")}</button>
+          {v.skips && <button className="fb-btn fb-small" disabled={!v.canSkip} onClick={() => onIntent("SKIP")}>{tr("play.skip")}<SkipIcon className="fb-ico-r" /></button>}
         </div>
-        <p className="fb-noskip">{v.skips ? tr("play.tapCard") : tr("play.noSkip")}</p>
-      </>) : (
-        <div className="fb-watch">
-          {v.onePhone ? <p><b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b></p>
-            : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b>.</p>}
-          <p className="fb-tiny">{v.myTeamId === v.teamUpId ? tr("play.guessOut") : tr("ready.referee")}</p>
-          <Rules r={r} />
+        <button className="fb-btn fb-correct" disabled={v.paused} onClick={onCorrect}><CheckIcon className="fb-ico-l" />{tr("play.correct")}</button>
+        <p className="fb-cockleft">{tr("ready.left", { n: v.cardsLeft })}{!v.skips && <> · {tr("play.noSkip")}</>}</p>
+      </div>
+    </div>
+  );
+  // Everyone else watches the clock and keeps score.
+  return (
+    <div className="fb-watchstage">
+      {head}
+      <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} paused={v.paused} />
+      {pausedBar}
+      <div className="fb-card fb-stack">
+        <div className="fb-nowgiving">
+          {!v.onePhone && v.activeId && <span className="fb-avatar"><MurrayPix size={46} seed={v.activeId} /></span>}
+          <div>
+            {v.onePhone ? <p><b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b></p>
+              : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b>.</p>}
+            <p className="fb-tiny">{v.myTeamId === v.teamUpId ? tr("play.guessOut") : tr("ready.referee")}</p>
+          </div>
         </div>
-      )}
-      <Standings v={v} />
+        <Rules r={r} />
+        <Standings v={v} />
+      </div>
     </div>
   );
 }
