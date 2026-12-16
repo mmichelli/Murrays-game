@@ -163,6 +163,9 @@ function stableClientId(code) {
 // drops everyone back exactly where they were. sessionStorage survives a
 // reload, is per-tab (so host + client tabs in one browser stay independent),
 // and clears when the tab closes. Leaving the room wipes it.
+// The name you last played under, so you only type it once per device.
+const lastName = () => { try { return localStorage.getItem("mrysg.name") || ""; } catch { return ""; } };
+const rememberName = (n) => { try { localStorage.setItem("mrysg.name", n); } catch {} };
 const PK = { role: "mrysg.role", host: "mrysg.host", client: "mrysg.client" };
 const ssGet = (k) => { try { const v = sessionStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
 const ssSet = (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -323,7 +326,7 @@ function Landing({ onPick }) {
       <section className="fb-card fb-stack fb-labout">
         <p className="fb-muted">{t("landing.lead")} <b>Fishbowl</b>, <b>Celebrity</b>, <b>Salad Bowl</b>, <b>Monikers</b> {t("landing.or")} <b>{t("landing.hatGame")}</b>. {t("landing.tail")}</p>
         <div className="fb-murray">
-          <span className="fb-murraypic"><MurrayPix size={58} /></span>
+          <span className="fb-murraypic"><MurrayPix size={84} /></span>
           <p className="fb-tiny">{t("landing.named")}</p>
         </div>
       </section>
@@ -368,7 +371,7 @@ function HostApp({ onExit }) {
   // Add a group under a fun, themed name, avoiding the ones already in play.
   const addTeam = useCallback(() => dispatch({ type: "ADD_TEAM", name: randomTeamName(langRef.current, hub.getState().teams.map((tm) => tm.name)) }), [dispatch, hub]);
 
-  const [name, setName] = useState(saved?.name || "");
+  const [name, setName] = useState(saved?.name || lastName());
   const [open, setOpen] = useState(!!saved?.open);
   const [peerStatus, setPeerStatus] = useState("connecting"); // connecting | online | error
   const peerRef = useRef(null);
@@ -481,6 +484,7 @@ function HostApp({ onExit }) {
 
   const openRoom = () => {
     if (!name.trim()) return;
+    rememberName(name.trim());
     addTeam();
     addTeam();
     const first = hub.getState().teams[0]?.id;
@@ -492,12 +496,14 @@ function HostApp({ onExit }) {
     return open
       ? <HostLobby state={state} dispatch={dispatch} hostId={hostId} roomCode={roomCode} peerStatus={peerStatus} onExit={onExit} />
       : (
-        <div className="fb-card fb-stack">
-          <h1 className="fb-h1">{t("host.hosting")}</h1>
-          <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} autoFocus onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && openRoom()} maxLength={20} /></label>
-          <button className="fb-btn" disabled={!name.trim()} onClick={openRoom}>{t("host.createRoom")}</button>
-          <p className="fb-hostnote"><AlertIcon className="fb-ico-l" />{t("host.keepOpen")}</p>
+        <div className="fb-stack fb-join">
+          <div className="fb-stagebg" aria-hidden="true" />
+          <div className="fb-card fb-stack">
+            <h1 className="fb-h1 fb-joinh">{t("host.hosting")}</h1>
+            <NameRow seed={hostId} name={name} setName={setName} onEnter={openRoom} autoFocus />
+            <button className="fb-btn fb-big fb-start" disabled={!name.trim()} onClick={openRoom}>{name.trim() ? t("host.createRoom") : t("client.needName")}</button>
+            <p className="fb-hostnote"><AlertIcon className="fb-ico-l" />{t("host.keepOpen")}</p>
+          </div>
         </div>
       );
   }
@@ -662,7 +668,7 @@ function ClientApp({ onExit, initialRoom }) {
   // Restore what we need to silently re-dial after a reload.
   const saved = useRef(ssGet(PK.client)).current;
   const resuming = !!(saved?.name && saved?.code);
-  const [name, setName] = useState(saved?.name || "");
+  const [name, setName] = useState(saved?.name || lastName());
   const [code, setCode] = useState(saved?.code || initialRoom || "");
   const [step, setStep] = useState(resuming ? "connecting" : "form"); // form | connecting | lobby
   const [status, setStatus] = useState("");
@@ -796,8 +802,18 @@ function ClientApp({ onExit, initialRoom }) {
     spinUp();
   }
   const join = () => {
-    if (!name.trim() || !code.trim()) return;
+    if (!name.trim() || code.trim().length < CODE_LEN) return;
+    rememberName(name.trim());
     start(name.trim(), code.trim());
+  };
+  // Wrong code, or the host is not there: stop dialling and fix it.
+  const backToForm = () => {
+    aliveRef.current = false; clearTimeout(timerRef.current); timerRef.current = null;
+    const deadConn = connRef.current, deadPeer = peerRef.current;
+    connRef.current = null; peerRef.current = null;
+    try { deadConn?.close(); } catch {}
+    try { deadPeer?.destroy(); } catch {}
+    ssDel(PK.client); setReconnecting(false); setStatus(""); setStep("form");
   };
   // Auto-rejoin after a reload: we were in a room, so re-dial immediately
   // instead of showing the form. The stable cid means the host hands us back
@@ -871,24 +887,68 @@ function ClientApp({ onExit, initialRoom }) {
     </div>
   );
 
+  const codeReady = code.trim().length >= CODE_LEN;
+  const seed = codeReady ? stableClientId(code) : "guest";
   return (
-    <div className="fb-card fb-stack">
-      <h1 className="fb-h1">{t("client.joinRoom")}</h1>
-      {step === "form" && (<>
-        {initialRoom && <p className="fb-muted"><Tr value={t("client.joiningRoom", { code: initialRoom })} boldClass="fb-code" /></p>}
-        <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && join()} maxLength={20} autoFocus /></label>
-        {!initialRoom && <label className="fb-label">{t("client.roomCode")}<input className="fb-input mono fb-codefield" value={code} onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && join()} maxLength={12} placeholder="kx7m2p" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></label>}
-        <button className="fb-btn" disabled={!name.trim() || !code.trim()} onClick={join}>{t("client.join")}</button>
-        {status && <p className="fb-err">{status}</p>}
-      </>)}
-      {step === "connecting" && (
-        <div className="fb-stack fb-center">
-          <ConnSteps stage={connStage} />
-          {status && <p className="fb-connhint">{status}</p>}
+    <div className="fb-stack fb-join">
+      <div className="fb-stagebg" aria-hidden="true" />
+      {step === "form" && (
+        <div className="fb-card fb-stack">
+          <h1 className="fb-h1 fb-joinh">{t("client.joinRoom")}</h1>
+          <div className="fb-label">{t("client.roomCode")}
+            <CodeTiles value={code} onChange={setCode} autoFocus={!initialRoom && !code} label={t("client.roomCode")}
+              onFull={() => document.getElementById("fb-name")?.focus()} />
+          </div>
+          <NameRow seed={seed} name={name} setName={setName} onEnter={join} autoFocus={!!initialRoom || !!code} />
+          <button className="fb-btn fb-big fb-start" disabled={!name.trim() || !codeReady} onClick={join}>
+            {!codeReady ? t("client.needCode") : !name.trim() ? t("client.needName") : t("client.join")}
+          </button>
+          {status && <p className="fb-err">{status}</p>}
         </div>
       )}
+      {step !== "form" && (
+        <div className="fb-card fb-stack fb-center fb-connecting">
+          <span className="fb-avatar bounce"><MurrayPix size={72} seed={seed} /></span>
+          <h1 className="fb-h1 fb-joinh">{t("client.joining", { name: nameRef.current || name })}</h1>
+          <div className="fb-bigcode small" aria-label={code}>{String(code).split("").map((ch, i) => <span key={i}>{ch}</span>)}</div>
+          <ConnSteps stage={connStage} />
+          {status && <p className="fb-connhint">{status}</p>}
+          <button className="fb-btn fb-ghost fb-small" onClick={backToForm}>{t("client.changeCode")}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+// Room codes are six characters; the join form shows them as the same ticket
+// tiles the host sees. One real input sits invisibly on top, so typing,
+// pasting (a code or a whole invite link) and autofill all just work.
+const CODE_LEN = 6;
+const cleanCode = (raw) => {
+  const m = /[?&]room=([a-z0-9]+)/i.exec(raw);
+  return (m ? m[1] : raw).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, CODE_LEN);
+};
+function CodeTiles({ value, onChange, onFull, autoFocus, label }) {
+  const [focus, setFocus] = useState(false);
+  const chars = cleanCode(value || "");
+  const change = (e) => { const v = cleanCode(e.target.value); onChange(v); if (v.length === CODE_LEN && v !== chars) onFull?.(); };
+  return (
+    <div className={`fb-codetiles ${focus ? "focus" : ""}`}>
+      {Array.from({ length: CODE_LEN }, (_, i) => (
+        <span key={i} className={`${chars[i] ? "filled" : ""} ${focus && i === Math.min(chars.length, CODE_LEN - 1) ? "cur" : ""}`}>{chars[i] || ""}</span>
+      ))}
+      <input value={chars} onChange={change} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} autoFocus={autoFocus}
+        maxLength={200} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} enterKeyHint="next" aria-label={label} />
+    </div>
+  );
+}
+// Your figure (the one everyone will see in the lobby) next to your name.
+function NameRow({ seed, name, setName, onEnter, autoFocus }) {
+  const t = useT();
+  return (
+    <div className="fb-namerow">
+      <span className="fb-avatar" key={seed}><MurrayPix size={60} seed={seed} /></span>
+      <label className="fb-label">{t("common.yourName")}<input id="fb-name" className="fb-input" value={name} onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && onEnter()} maxLength={20} autoFocus={autoFocus} autoComplete="given-name" enterKeyHint="go" /></label>
     </div>
   );
 }
@@ -1450,7 +1510,7 @@ function Arrivals({ players, myId }) {
       <div className="fb-arrlist">
         {here.map((p) => (
           <span key={p.id} className="fb-arrchip">
-            <MurrayPix size={22} seed={p.id} />
+            <MurrayPix size={26} seed={p.id} />
             <b>{p.name}</b>
             {p.isHost && <span className="fb-arrtag">{t("host.host")}</span>}
             {p.id === myId && !p.isHost && <span className="fb-arrtag">{t("common.you")}</span>}

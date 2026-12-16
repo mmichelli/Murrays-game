@@ -596,6 +596,30 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 }
 @media (prefers-reduced-motion:reduce){.fb-demoround{animation:none;}.fb-rtiles li{transition:none;}}
 
+/* ---- joining: code tiles, your figure, and a friendlier wait ---- */
+.fb-joinh{font-size:clamp(30px,9vw,40px);}
+.fb-codetiles{position:relative;display:flex;gap:6px;justify-content:space-between;}
+.fb-codetiles span{flex:1;min-width:0;aspect-ratio:1/1.15;display:flex;align-items:center;justify-content:center;font-family:Anton,'Arial Narrow',sans-serif;font-size:clamp(24px,8.5vw,40px);
+  text-transform:uppercase;letter-spacing:0;color:var(--ink);background:var(--slip);border:2.5px dashed var(--muted);border-radius:7px;transition:transform .1s,box-shadow .1s;}
+.fb-codetiles span.filled{border-style:solid;border-color:var(--ink);box-shadow:3px 3px 0 var(--accent);animation:arrpop .22s cubic-bezier(.2,.9,.3,1.35);}
+.fb-codetiles span.cur{border-style:solid;border-color:var(--ink);box-shadow:0 0 0 3px var(--accent);}
+.fb-codetiles span.cur:not(.filled)::after{content:"";width:3px;height:48%;background:var(--ink);animation:fbcaret 1s steps(2,jump-none) infinite;}
+@keyframes fbcaret{50%{opacity:0;}}
+.fb-codetiles input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;padding:0;margin:0;cursor:text;}
+.fb-namerow{display:flex;align-items:flex-end;gap:12px;}
+.fb-namerow .fb-label{flex:1;min-width:0;}
+.fb-avatar{flex:none;display:inline-flex;background:var(--accent) radial-gradient(rgba(255,255,255,.2) 1.4px, transparent 2px) 0 0/10px 10px;border:2.5px solid var(--ink);border-radius:8px;box-shadow:3px 3px 0 var(--shadow);padding:5px 5px 0;transform:rotate(-3deg);animation:arrpop .35s cubic-bezier(.2,.9,.3,1.35);}
+.fb-avatar svg{display:block;}
+.fb-avatar.bounce svg{animation:fbbounce .7s ease-in-out infinite alternate;}
+@keyframes fbbounce{to{transform:translateY(-5px);}}
+.fb-connecting{gap:14px;}
+.fb-bigcode.small span{font-size:22px;box-shadow:2px 2px 0 var(--accent);}
+.fb-join .fb-start:disabled{font-family:Archivo,sans-serif;font-weight:800;font-size:16px;letter-spacing:0;text-transform:none;}
+/* Murray, wherever he shows up */
+.fb-murraypic{background:var(--accent) radial-gradient(rgba(255,255,255,.2) 1.4px, transparent 2px) 0 0/10px 10px;padding:6px 6px 0;transform:rotate(-3deg);}
+.fb-arrchip svg{margin-bottom:-2px;}
+@media (prefers-reduced-motion:reduce){.fb-avatar.bounce svg,.fb-codetiles span.cur::after{animation:none;}}
+
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
   --paper:#0F1215; --panel:#191E24; --slip:#232A32; --ink:#EDF0F3; --muted:#9BA4AE; --line:#343D47;
