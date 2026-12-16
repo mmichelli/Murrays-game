@@ -148,6 +148,8 @@ const STRINGS = {
       undo: "Undo", skip: "Skip", thisTurn: "this turn", timeUp: "Time!", paused: "Paused", pausedHint: "The host stopped the clock.",
       givingFor: "is giving clues for",
       guessOut: "Guess out loud. The word stays on their phone.",
+      role: { guess: "Your team: guess out loud!", ref: "You're the referees", watch: "Watch the room" },
+      hint: { guess: "Shout your guesses. The word stays on their phone.", ref: "Listen for slips and call them out.", watch: "Every word they get lands here." },
     },
     trans: {
       roundOver: "Bowl emptied mid-turn", pausedLead: "Paused ·", pausedLeft: "left",
@@ -308,6 +310,8 @@ const STRINGS = {
       undo: "Angre", skip: "Hopp over", thisTurn: "denne turen", timeUp: "Tiden er ute!", paused: "Pause", pausedHint: "Verten har stoppet klokka.",
       givingFor: "gir hint for",
       guessOut: "Gjett høyt. Ordet blir på telefonen deres.",
+      role: { guess: "Laget ditt: gjett høyt!", ref: "Dere er dommere", watch: "Følg med i rommet" },
+      hint: { guess: "Rop ut gjetningene. Ordet blir på telefonen deres.", ref: "Lytt etter feil og si fra.", watch: "Hvert ord de klarer havner her." },
     },
     trans: {
       roundOver: "Bollen ble tom midt i turen", pausedLead: "Pauset ·", pausedLeft: "igjen",
