@@ -418,6 +418,7 @@ export function viewFor(s, pid) {
     phase: s.phase, round: r && { ...r }, teams: s.teams,
     teamUpId: up?.id, teamUpName: up?.name, teamUpColor: up?.color,
     activeName: s.players.find((p) => p.id === s.activePlayerId)?.name || "",
+    activeId: s.activePlayerId || null,
     timeLeft: s.timeLeft, running: s.running, scores: s.scores, turnNumber: s.turnNumber,
     myTeamId: me?.teamId, isActive,
     canClaim: s.phase === "ready" && !s.activePlayerId && (myTeamUp || passed),
