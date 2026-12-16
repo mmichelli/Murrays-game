@@ -611,6 +611,10 @@ describe("recap, stats and new games", () => {
     expect(n.lastTurn).toBeNull();          // nobody gave that turn
     const v = viewFor(n, "p1");
     expect(v.suggested.name).toBe(giver.id === "p1" ? "Cy" : "Ann"); // whoever hasn't given yet
+    // Everyone sees the same line-up for the team that is up, and only between turns.
+    expect(v.lineup.map((p) => p.id).sort()).toEqual(n.players.filter((p) => p.teamId === t1.id).map((p) => p.id).sort());
+    expect(viewFor(n, "p2").lineup).toEqual(v.lineup);
+    expect(viewFor(g, "p1").lineup).toEqual([]);
   });
   it("names the best clue-giver at the end", () => {
     const { s } = startedGame();

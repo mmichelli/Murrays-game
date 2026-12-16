@@ -407,6 +407,9 @@ export function viewFor(s, pid) {
     lastTurn: lt && { ...lt, tookLead },
     bestTurn: bt && btName ? { name: btName, n: bt.n, teamId: bt.teamId } : null,
     suggested: s.phase === "ready" && !passed && upNext && teamPlayers(s, s.activeTeamIdx).length > 1 ? { id: upNext.id, name: upNext.name } : null,
+    // The team that is up, so every phone can show who might give clues next.
+    lineup: s.phase === "ready" && !o.onePhone && up
+      ? s.players.filter((p) => p.teamId === up.id && p.connected !== false).map((p) => ({ id: p.id, name: p.name })) : [],
     mvp: best ? { name: best.name, words: stats[best.id].words, teamId: best.teamId } : null,
     paused: !!s.paused,
     // Who played for whom - for the cast on the final scoreboard.
