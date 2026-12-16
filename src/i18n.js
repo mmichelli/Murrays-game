@@ -146,6 +146,8 @@ const STRINGS = {
       roundOver: "Bowl emptied mid-turn", pausedLead: "Paused ·", pausedLeft: "left",
       round: ({ n, of }) => `Round ${n} of ${of}`,
       roundIs: ({ n, name }) => ["ROUND ", n, " IS ", { b: name }],
+      done: ({ n, name }) => `Round ${n} done · ${name}`,
+      bowl: ({ n }) => `Same words, new rules: all ${n} are back in the bowl.`,
       resume: "Resume turn", waitResume: ({ name }) => `Waiting for ${name} to resume…`,
     },
     end: {
@@ -297,6 +299,8 @@ const STRINGS = {
       roundOver: "Bollen ble tom midt i turen", pausedLead: "Pauset ·", pausedLeft: "igjen",
       round: ({ n, of }) => `Runde ${n} av ${of}`,
       roundIs: ({ n, name }) => ["RUNDE ", n, " ER ", { b: name }],
+      done: ({ n, name }) => `Runde ${n} ferdig · ${name}`,
+      bowl: ({ n }) => `Samme ord, nye regler: alle ${n} er tilbake i bollen.`,
       resume: "Fortsett turen", waitResume: ({ name }) => `Venter på at ${name} fortsetter…`,
     },
     end: {

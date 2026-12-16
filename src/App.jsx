@@ -1294,24 +1294,63 @@ function Play({ v, onIntent, optimistic }) {
 }
 function Transition({ v, onIntent }) {
   const tr = useT();
-  const r = v.round;
+  const r = v.round, prev = ROUNDS[r.n - 2];
+  const took = (t) => (v.scores[t.id] || [])[r.n - 2] ?? 0;
+  const top = Math.max(0, ...v.teams.map(took));
+  const soleTop = v.teams.filter((t) => took(t) === top).length === 1 && top > 0;
+  const setup = tr(`round.${r.n}.setup`);
   return (
-    <div className="fb-modal fb-poster" style={{ "--accent": r.accent }}>
-      <div className="fb-posterhead">
+    <div className="fb-modal fb-poster fb-rt" style={{ "--accent": r.accent }} role="dialog" aria-modal="true" aria-label={`${tr("trans.round", { n: r.n, of: v.rounds })}: ${tr(`round.${r.n}.name`)}`}>
+      {prev && (
+        <div className="fb-rtprev">
+          <span className="fb-rtprevhead"><CheckIcon /> {tr("trans.done", { n: prev.n, name: tr(`round.${prev.n}.name`) })}</span>
+          <div className="fb-rtchips">
+            {v.teams.map((t) => (
+              <span key={t.id} className={`fb-rtchip ${soleTop && took(t) === top ? "win" : ""}`} style={{ "--tc": t.color }}>
+                {soleTop && took(t) === top && <CrownIcon />}<i>{t.name}</i><b>+{took(t)}</b>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="fb-posterhead fb-rthead">
+        <span className="fb-rtnum" aria-hidden="true">{r.n}</span>
         <span className="fb-posterkick">{tr("trans.round", { n: r.n, of: v.rounds })}</span>
         <span className="fb-posterico"><RoundIcon n={r.n} /></span>
         <h1 className="fb-postername">{tr(`round.${r.n}.name`)}</h1>
-        {tr(`round.${r.n}.setup`) && <p className="fb-postersub">{tr(`round.${r.n}.setup`)}</p>}
+        <p className="fb-postersub fb-rtgloss">{tr(`round.${r.n}.gloss`)}</p>
       </div>
-      <div className="fb-card fb-stack fb-center">
-        <p className="fb-paused">{tr("trans.roundOver")} · <b>{v.timeLeft}s</b> {tr("trans.pausedLeft")}</p>
-        <RoundProgress n={r.n} of={v.rounds} />
-        <Rules r={r} />
+      <div className="fb-rtrules">
+        {setup && <p className="fb-rtsetup"><AlertIcon /> {setup}</p>}
+        <div className="fb-rtrule do"><span className="fb-rttag"><CheckIcon /> {tr("rules.allowed")}</span><p>{tr(`round.${r.n}.allowed`)}</p></div>
+        <div className="fb-rtrule dont"><span className="fb-rttag"><CloseIcon /> {tr("rules.never")}</span><p>{tr(`round.${r.n}.restrict`)}</p></div>
+        <p className="fb-rtbowl"><RepeatIcon /> {tr("trans.bowl", { n: v.cardsLeft })}</p>
+      </div>
+      <div className="fb-card fb-stack fb-rtcard">
+        <RoundTrack n={r.n} of={v.rounds} />
         <Standings v={v} />
-        {v.canResume ? <button className="fb-btn fb-big" onClick={() => onIntent("RESUME")}>{tr("trans.resume")}<PlayIcon className="fb-ico-r" /></button>
-          : <p className="fb-muted">{tr("trans.waitResume", { name: v.activeName })}</p>}
+      </div>
+      <div className="fb-rtdock">
+        <p className="fb-rtleft">{tr("trans.roundOver")} · <b>{v.timeLeft}s</b> {tr("trans.pausedLeft")}</p>
+        {v.canResume
+          ? <button className="fb-btn fb-rtgo" autoFocus onClick={() => onIntent("RESUME")}>{tr("trans.resume")}<PlayIcon className="fb-ico-r" /></button>
+          : <p className="fb-rtwait">{v.activeId && <MurrayPix size={34} seed={v.activeId} />}<span>{tr("trans.waitResume", { name: v.activeName })}</span></p>}
       </div>
     </div>
+  );
+}
+// Every round as an icon tile: done ones ticked, the new one lit up.
+function RoundTrack({ n, of }) {
+  const tr = useT();
+  return (
+    <ol className="fb-rttrack" aria-label={tr("trans.round", { n, of })}>
+      {ROUNDS.slice(0, of).map((x) => (
+        <li key={x.n} className={x.n < n ? "done" : x.n === n ? "now" : ""} style={{ "--dc": x.accent }}>
+          <span className="fb-rttile">{x.n < n ? <CheckIcon /> : <RoundIcon n={x.n} />}</span>
+          <span className="fb-rtname">{tr(`round.${x.n}.name`)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 // Paper confetti in the team colours. Pure CSS, laid out once per mount.
