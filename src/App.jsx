@@ -334,15 +334,80 @@ function Landing({ onPick }) {
     </div>
   );
 }
+// The host's way into the controls. HostApp provides the button; each game
+// screen places it where a thumb can reach it without covering the action.
+const HostSlotCtx = createContext(null);
+const HostSlot = () => useContext(HostSlotCtx);
+// Host controls as a bottom sheet: the clock, the turn, the game, the room.
+function HostPanel({ state, view, dispatch, roomCode, onClose }) {
+  const t = useT();
+  const ref = useRef(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    ref.current?.focus();
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const act = (type) => { dispatch({ type }); onClose(); };
+  const copy = async () => { try { await navigator.clipboard.writeText(roomLinkFor(roomCode)); setCopied(true); setTimeout(() => setCopied(false), 1400); } catch {} };
+  const one = optionsOf(state).onePhone;
+  const who = view.activeName || view.teamUpName;
+  return (
+    <div className="fb-sheetwrap" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="fb-sheet" role="dialog" aria-modal="true" aria-label={t("host.controls")} tabIndex={-1} ref={ref}>
+        <div className="fb-sheethead">
+          <h2><CrownIcon /> {t("host.controls")}</h2>
+          <button className="fb-sheetx" onClick={onClose} aria-label={t("host.close")}><CloseIcon /></button>
+        </div>
+        {state.phase === "play" && (
+          <button className={`fb-hostact main ${state.paused ? "on" : ""}`} onClick={() => act(state.paused ? "UNPAUSE" : "PAUSE")}>
+            <b>{state.paused ? <PlayIcon /> : <AlarmIcon />} {state.paused ? t("host.unpause") : t("host.pauseClock")}</b>
+            <span>{state.paused ? t("host.unpauseHint", { n: state.timeLeft }) : t("host.pauseHint")}</span>
+          </button>
+        )}
+        <ConfirmButton className="fb-hostact" onConfirm={() => act("FORCE_NEXT")} armedHint={t("host.sure")}>
+          <b><SkipIcon /> {t("host.forceNext")}</b>
+          <span>{t("host.forceNextHint", { name: who })}</span>
+        </ConfirmButton>
+        <ConfirmButton className="fb-hostact danger" onConfirm={() => act("END_GAME")} armedHint={t("host.sure")}>
+          <b><TrophyIcon /> {t("host.endGame")}</b>
+          <span>{t("host.endGameHint")}</span>
+        </ConfirmButton>
+        <div className="fb-sheetroom">
+          <div><span>{t("host.room")}</span><b>{roomCode}</b></div>
+          <button className="fb-btn fb-small" onClick={copy}>{copied ? <>{t("share.copied")}<CheckIcon className="fb-ico-r" /></> : t("share.copyLink")}</button>
+        </div>
+        {!one && (
+          <ul className="fb-sheetteams">
+            {state.teams.map((team) => (
+              <li key={team.id} style={{ "--tc": team.color }}>
+                <span className="fb-sheetteam">{team.name}</span>
+                <span className="fb-sheetplayers">
+                  {state.players.filter((p) => p.teamId === team.id).map((p) => (
+                    <span key={p.id} className={p.connected === false && !p.isHost ? "away" : ""}>
+                      <MurrayPix size={22} seed={p.id} />{p.name}{p.connected === false && !p.isHost && <em>{t("host.away")}</em>}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="fb-sheetnote"><AlertIcon /> {t("host.keepOpenShort")}</p>
+      </div>
+    </div>
+  );
+}
 // A button for things you can't take back: the first tap arms it ("Sure?"),
 // a second tap within a few seconds does it.
-function ConfirmButton({ onConfirm, children, className }) {
+function ConfirmButton({ onConfirm, children, className, armedHint }) {
   const t = useT();
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const id = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(id); }, [armed]);
   return (
     <button className={`${className || ""} ${armed ? "armed" : ""}`} onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>
-      {armed ? t("host.sure") : children}
+      {armed && armedHint ? <b>{armedHint}</b> : armed ? t("host.sure") : children}
     </button>
   );
 }
@@ -482,6 +547,7 @@ function HostApp({ onExit }) {
     timers.forEach((t, id) => { if (!live.has(id)) { clearTimeout(t); timers.delete(id); } });
   }, [state.players, state.phase, dispatch]);
 
+  const [panel, setPanel] = useState(false);
   const openRoom = () => {
     if (!name.trim()) return;
     rememberName(name.trim());
@@ -507,17 +573,19 @@ function HostApp({ onExit }) {
         </div>
       );
   }
-  return (<>
-    <GameView view={view} onIntent={(action) => dispatch({ type: action, fromId: hostId })} onHost={(type) => dispatch({ type })} />
-    {state.phase !== "endgame" && (
-      <div className="fb-hostbar">
-        <span>{t("host.host")}</span>
-        {state.phase === "play" && <button className={state.paused ? "armed" : ""} onClick={() => dispatch({ type: state.paused ? "UNPAUSE" : "PAUSE" })}>{state.paused ? t("host.unpause") : t("host.pause")}</button>}
-        <ConfirmButton onConfirm={() => dispatch({ type: "FORCE_NEXT" })}>{t("host.forceNext")}</ConfirmButton>
-        <ConfirmButton onConfirm={() => dispatch({ type: "END_GAME" })}>{t("host.endGame")}</ConfirmButton>
-      </div>
-    )}
-  </>);
+  const away = state.players.filter((p) => !p.isHost && p.connected === false).length;
+  const pill = state.phase === "endgame" ? null : (
+    <button className={`fb-hostpill ${state.paused ? "paused" : ""}`} onClick={() => setPanel(true)} aria-haspopup="dialog">
+      <CrownIcon /> {state.paused ? t("play.paused") : t("host.host")}
+      {away > 0 && <i aria-label={t("host.awayN", { n: away })}>{away}</i>}
+    </button>
+  );
+  return (
+    <HostSlotCtx.Provider value={pill}>
+      <GameView view={view} onIntent={(action) => dispatch({ type: action, fromId: hostId })} onHost={(type) => dispatch({ type })} />
+      {panel && state.phase !== "endgame" && <HostPanel state={state} view={view} dispatch={dispatch} roomCode={roomCode} onClose={() => setPanel(false)} />}
+    </HostSlotCtx.Provider>
+  );
 }
 
 function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
@@ -837,7 +905,15 @@ function ClientApp({ onExit, initialRoom }) {
     window.addEventListener("focus", kick);
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
+    // Leaving the page? Hang up properly, so the host sees this phone go
+    // offline at once instead of waiting for the link to time out. If the
+    // page is brought back, the usual reconnect takes the seat again.
+    const hangUp = () => { try { connRef.current?.close(); } catch {} };
+    window.addEventListener("pagehide", hangUp);
+    window.addEventListener("pageshow", kick);
     return () => {
+      window.removeEventListener("pagehide", hangUp);
+      window.removeEventListener("pageshow", kick);
       document.removeEventListener("visibilitychange", kick);
       window.removeEventListener("focus", kick);
       window.removeEventListener("online", goOnline);
@@ -1120,6 +1196,7 @@ function Ready({ v, onIntent }) {
     <div className="fb-readystage" style={{ "--tc": v.teamUpColor }}>
       <div className="fb-cocktop">
         <span className="fb-cockround"><RoundIcon n={r.n} /> {tr(`round.${r.n}.name`)}</span>
+        <HostSlot />
         <span className="fb-rdleft">{tr("ready.left", { n: v.cardsLeft })}</span>
       </div>
       <Recap v={v} />
@@ -1267,6 +1344,7 @@ function Play({ v, onIntent, optimistic }) {
   const head = (
     <div className="fb-cocktop">
       <span className="fb-cockround"><RoundIcon n={r.n} /> {tr(`round.${r.n}.name`)}</span>
+      <HostSlot />
       <span className={`fb-turncount ${v.turnCount >= 3 ? "hot" : ""}`} key={v.turnCount}>{v.turnCount >= 3 && <FireIcon />}<b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
     </div>
   );
@@ -1357,6 +1435,7 @@ function Transition({ v, onIntent }) {
         {v.canResume
           ? <button className="fb-btn fb-rtgo" autoFocus onClick={() => onIntent("RESUME")}>{tr("trans.resume")}<PlayIcon className="fb-ico-r" /></button>
           : <p className="fb-rtwait">{v.activeId && <MurrayPix size={34} seed={v.activeId} />}<span>{tr("trans.waitResume", { name: v.activeName })}</span></p>}
+        <HostSlot />
       </div>
     </div>
   );
