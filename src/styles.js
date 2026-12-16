@@ -751,6 +751,31 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 @media (max-width:370px){.fb-rtleft{font-size:11px;letter-spacing:-.02em;}.fb-rtleft b{font-size:17px;}.fb-rtrule p{font-size:13.5px;}.fb-rtrule{padding:24px 10px 10px;}.fb-rtgo{font-size:26px;min-height:68px;}}
 @media (prefers-reduced-motion:reduce){.fb-rt>*,.fb-rttrack li.now .fb-rttile{animation:none;}}
 
+/* ---- ready: the team that is up owns the stage, start sits under the thumb ---- */
+.fb-readystage{--rtbg:var(--accent);display:flex;flex-direction:column;gap:16px;}
+[data-theme=dark] .fb-readystage{--rtbg:color-mix(in srgb, var(--accent) 56%, #0B0D10);}
+.fb-rdleft{font-family:'Space Mono',monospace;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#fff;text-align:right;}
+.fb-readystage .fb-bowlleft{display:none;}
+.fb-readystage .fb-recap{box-shadow:6px 6px 0 var(--stageshadow);}
+.fb-rdhero{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:#fff;padding:8px 0 2px;animation:rtin .45s cubic-bezier(.2,.8,.3,1) both;}
+.fb-rdname{margin:0;font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;line-height:.95;text-transform:uppercase;letter-spacing:.01em;color:#fff;text-shadow:5px 5px 0 #14181D;white-space:nowrap;max-width:100%;}
+.fb-rdline{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px 8px;}
+.fb-rdline li{position:relative;display:inline-flex;align-items:center;gap:7px;max-width:100%;background:#fff;color:#14181D;border:2.5px solid #14181D;border-radius:999px;padding:3px 12px 3px 5px;font-weight:700;font-size:13.5px;}
+.fb-rdline li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.fb-rdline li em{font-style:normal;font-weight:600;opacity:.65;}
+.fb-rdline li.next{box-shadow:3px 3px 0 #14181D;transform:rotate(-2deg);margin-top:8px;}
+.fb-rdline li b{position:absolute;top:-11px;right:8px;font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;background:#FFD23F;color:#14181D;border:2px solid #14181D;border-radius:4px;padding:1px 5px;}
+.fb-rdnote{margin:0;font-weight:600;font-size:14.5px;line-height:1.35;max-width:34ch;text-wrap:balance;}
+.fb-readystage .fb-rtrules{margin-top:8px;}
+.fb-readystage>.fb-rdcard{box-shadow:8px 8px 0 var(--stageshadow);}
+.fb-rddock{position:-webkit-sticky;position:sticky;bottom:0;z-index:5;display:flex;flex-direction:column;gap:8px;margin:0 -12px;padding:22px 12px calc(12px + env(safe-area-inset-bottom, 0px));background:linear-gradient(to bottom, transparent, var(--rtbg) 24px);}
+.fb-rdinherit{margin:0;text-align:center;color:#fff;font-family:'Space Mono',monospace;font-size:12px;text-wrap:balance;}
+.fb-readystage .fb-rtgo,[data-theme=dark] .fb-readystage .fb-rtgo{background:#fff;color:#14181D;border:4px solid #14181D;box-shadow:7px 7px 0 #14181D;min-height:84px;font-size:clamp(30px,9.5vw,40px);}
+.fb-readystage .fb-rtgo:hover:not(:disabled){box-shadow:8px 8px 0 #14181D;}
+.fb-readystage .fb-rtgo:active:not(:disabled){transform:translate(5px,5px);box-shadow:2px 2px 0 #14181D;}
+.fb-readystage .fb-rtgo .fb-pixicon{width:30px!important;height:30px!important;margin-right:8px;}
+@media (prefers-reduced-motion:reduce){.fb-rdhero{animation:none;}}
+
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
   --paper:#0F1215; --panel:#191E24; --slip:#232A32; --ink:#EDF0F3; --muted:#9BA4AE; --line:#343D47;

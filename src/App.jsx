@@ -1113,23 +1113,45 @@ function Ready({ v, onIntent }) {
   const r = v.round;
   const myTeam = v.teams.find((t) => t.id === v.myTeamId);
   const mineUp = !!v.myTeamId && v.myTeamId === v.teamUpId;
+  const setup = tr(`round.${r.n}.setup`);
+  const line = (v.lineup || []).slice(0, 8);
+  const nextId = v.suggested?.id;
   return (
-    <div className="fb-card fb-stack fb-center" style={{ "--tc": v.teamUpColor }}>
-      <RoundLine r={r} />
+    <div className="fb-readystage" style={{ "--tc": v.teamUpColor }}>
+      <div className="fb-cocktop">
+        <span className="fb-cockround"><RoundIcon n={r.n} /> {tr(`round.${r.n}.name`)}</span>
+        <span className="fb-rdleft">{tr("ready.left", { n: v.cardsLeft })}</span>
+      </div>
       <Recap v={v} />
-      <div className="fb-uplabel">{v.passed ? tr("ready.passTo") : mineUp ? tr("ready.yourTurn") : tr("ready.nowUp")}</div>
-      <FitText className="fb-h1 fb-xl fb-tct" text={v.teamUpName} min={20} />
-      {v.canClaim ? (<>
-        {v.suggested && <p className="fb-suggest">{v.suggested.id === v.myId ? tr("ready.suggestedYou") : tr("ready.suggested", { name: v.suggested.name })}</p>}
-        {tr(`round.${r.n}.setup`) && <p className="fb-muted">{tr(`round.${r.n}.setup`)}</p>}
-        {v.inherited && <p className="fb-inherit">{tr("ready.inherit")}</p>}
-        <Rules r={r} />
-        <button className="fb-btn fb-big fb-go" onClick={() => onIntent("CLAIM_AND_BEGIN")}><PlayIcon className="fb-ico-l" />{tr("ready.illGive", { n: v.turnSeconds })}</button>
-      </>) : (<>
-        <p className="fb-muted">{mineUp ? tr("ready.someone") : myTeam ? tr("ready.referee") : tr("ready.watch")}</p>
-        <Rules r={r} />
-      </>)}
-      <Standings v={v} />
+      <header className="fb-rdhero" key={v.turnNumber}>
+        <span className="fb-posterkick">{v.passed ? tr("ready.passTo") : mineUp ? tr("ready.yourTurn") : tr("ready.nowUp")}</span>
+        <FitText className="fb-rdname" text={v.teamUpName} max={84} min={30} />
+        {line.length > 0 && (
+          <ul className="fb-rdline">
+            {line.map((p) => (
+              <li key={p.id} className={p.id === nextId ? "next" : ""}>
+                <MurrayPix size={30} seed={p.id} /><span>{p.name}{p.id === v.myId && <em> ({tr("common.you")})</em>}</span>
+                {p.id === nextId && <b>{tr("ready.next")}</b>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {v.canClaim
+          ? v.suggested && <p className="fb-rdnote">{v.suggested.id === v.myId ? tr("ready.suggestedYou") : tr("ready.suggested", { name: v.suggested.name })}</p>
+          : <p className="fb-rdnote">{mineUp ? tr("ready.someone") : myTeam ? tr("ready.referee") : tr("ready.watch")}</p>}
+      </header>
+      <div className="fb-rtrules">
+        {setup && <p className="fb-rtsetup"><AlertIcon /> {setup}</p>}
+        <div className="fb-rtrule do"><span className="fb-rttag"><CheckIcon /> {tr("rules.allowed")}</span><p>{tr(`round.${r.n}.allowed`)}</p></div>
+        <div className="fb-rtrule dont"><span className="fb-rttag"><CloseIcon /> {tr("rules.never")}</span><p>{tr(`round.${r.n}.restrict`)}</p></div>
+      </div>
+      <div className="fb-card fb-rdcard"><Standings v={v} /></div>
+      {v.canClaim && (
+        <div className="fb-rddock">
+          {v.inherited && <p className="fb-rdinherit">{tr("ready.inherit")}</p>}
+          <button className="fb-btn fb-rtgo fb-go" onClick={() => onIntent("CLAIM_AND_BEGIN")}><PlayIcon className="fb-ico-l" />{tr("ready.illGive", { n: v.turnSeconds })}</button>
+        </div>
+      )}
     </div>
   );
 }
