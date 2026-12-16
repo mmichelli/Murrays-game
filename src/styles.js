@@ -491,6 +491,57 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 .fb-awardtext b{font-weight:800;font-size:15px;overflow-wrap:anywhere;}
 @media (prefers-reduced-motion:reduce){.fb-stagebg.low,.fb-poster,.fb-timeup span,.fb-turncount.hot .fb-pixicon{animation:none;}}
 
+/* ---- the lobby: backstage in the team colour ---- */
+.fb-root{--stage:var(--accent);}
+[data-theme=dark] .fb-root{--stage:color-mix(in srgb, var(--accent) 56%, #0B0D10);}
+.fb-shell:has(.fb-stagebg) .fb-startbar{background:linear-gradient(to bottom, transparent, var(--stage) 34%);}
+.fb-shell:has(.fb-stagebg) .fb-stack>.fb-card{box-shadow:7px 7px 0 var(--stageshadow);}
+.fb-shell:has(.fb-stagebg) .fb-stack>.fb-btn.fb-ghost{box-shadow:5px 5px 0 var(--stageshadow);}
+.fb-shell:has(.fb-stagebg) .fb-start:not(:disabled){box-shadow:6px 6px 0 var(--stageshadow);}
+.fb-shell:has(.fb-stagebg) .fb-startbar .fb-btn:disabled{background:var(--panel);border-color:var(--ink);box-shadow:5px 5px 0 var(--stageshadow);}
+/* three live counters that are also the tabs */
+.fb-step{position:relative;flex-direction:column;gap:1px;padding:9px 4px 8px;box-shadow:3px 3px 0 var(--stageshadow);transition:transform .08s,box-shadow .08s;color:var(--ink);min-width:0;}
+.fb-step:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--stageshadow);}
+.fb-step.on{background:var(--ink);color:var(--panel);box-shadow:5px 5px 0 var(--stageshadow);transform:translate(-1px,-2px);}
+.fb-step.done{color:var(--ink);}.fb-step.on.done{color:var(--panel);}
+.fb-step:focus-visible{outline:3px solid #fff;outline-offset:2px;}
+.fb-stepnum{font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;font-size:30px;line-height:1;letter-spacing:0;animation:fbpop .3s cubic-bezier(.2,.9,.3,1.5);}
+.fb-steplabel{font-size:10.5px;letter-spacing:.08em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.fb-stepcheck{position:absolute;top:-9px;right:-7px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;border:2.5px solid #14181D;animation:arrpop .35s cubic-bezier(.2,.9,.3,1.35);}
+.fb-stepcheck .fb-pixicon{width:13px;height:13px;vertical-align:0;}
+/* room-code ticket */
+.fb-bigcode{display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;max-width:100%;}
+.fb-bigcode span{font-family:Anton,'Arial Narrow',sans-serif;font-size:clamp(22px,8vw,44px);line-height:1;text-transform:uppercase;color:var(--ink);background:var(--slip);
+  border:2.5px solid var(--ink);border-radius:6px;min-width:1.02em;padding:.16em .1em .1em;text-align:center;box-shadow:3px 3px 0 var(--accent);}
+.fb-bigcode span:nth-child(odd){transform:rotate(-2deg);}.fb-bigcode span:nth-child(even){transform:rotate(1.5deg);}
+.fb-tear{align-self:stretch;margin:4px -22px;border-top:3px dashed var(--ink);opacity:.35;position:relative;}
+.fb-ticket .fb-sharebtns{width:100%;}.fb-ticket .fb-sharebtns .fb-btn{flex:1;}
+.fb-ticket .fb-linkfield{border-width:2px;border-style:dashed;color:var(--muted);background:transparent;padding:8px 10px;}
+/* word progress next to each name */
+.fb-pips{font-family:'Space Mono',monospace;font-size:10.5px;font-weight:700;color:var(--muted);border-left:1.5px solid var(--line);padding-left:7px;margin-left:1px;line-height:1;display:inline-flex;align-items:center;}
+.fb-pips.done{color:var(--green);}
+.fb-pips .fb-pixicon{width:13px;height:13px;vertical-align:0;}
+/* the bowl filling up */
+.fb-meter{display:flex;flex-direction:column;gap:6px;width:100%;}
+.fb-meterhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.fb-meterhead .fb-wordtotal b{display:inline-block;animation:fbpop .3s cubic-bezier(.2,.9,.3,1.5);}
+.fb-meternote{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--green);}
+.fb-meter.low .fb-meternote{color:var(--muted);}
+.fb-meterbar{height:14px;border:2.5px solid var(--ink);border-radius:999px;background:var(--slip);overflow:hidden;}
+.fb-meterbar i{display:block;height:100%;background:var(--green) repeating-linear-gradient(-45deg, rgba(255,255,255,.28) 0 6px, transparent 6px 12px);border-right:2.5px solid var(--ink);box-sizing:border-box;min-width:10px;transition:width .5s cubic-bezier(.2,.8,.3,1);}
+.fb-meter.low .fb-meterbar i{background-color:var(--amber);}
+/* guests: a status card that rides at the bottom of the screen */
+.fb-waitcard{display:flex;flex-direction:column;gap:7px;background:var(--panel);border:3px solid var(--ink);border-radius:6px;padding:11px 14px 10px;box-shadow:6px 6px 0 var(--stageshadow);}
+.fb-waitcard.todo{background:var(--amber);--muted:#14181D;--ink:#14181D;color:#14181D;}
+.fb-waitline{margin:0;font-weight:800;font-size:14px;display:flex;align-items:center;gap:8px;}
+.fb-waitcard .fb-rulesline{font-size:10.5px;}
+.fb-waitdots{display:inline-flex;gap:3px;flex:none;}
+.fb-waitdots i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:fbwait 1.1s ease-in-out infinite;}
+[data-theme=dark] .fb-waitdots i{background:var(--ink);}
+.fb-waitdots i:nth-child(2){animation-delay:.15s;}.fb-waitdots i:nth-child(3){animation-delay:.3s;}
+@keyframes fbwait{0%,60%,100%{transform:translateY(0);opacity:.45;}30%{transform:translateY(-4px);opacity:1;}}
+@media (prefers-reduced-motion:reduce){.fb-waitdots i,.fb-stepnum,.fb-stepcheck{animation:none;}}
+
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
   --paper:#0F1215; --panel:#191E24; --slip:#232A32; --ink:#EDF0F3; --muted:#9BA4AE; --line:#343D47;
