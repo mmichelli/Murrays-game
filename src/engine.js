@@ -162,16 +162,22 @@ const recapOf = (s) => s.activePlayerId ? {
   giverName: s.players.find((p) => p.id === s.activePlayerId)?.name || "",
   words: s.turnWords || [],
 } : null;
+// The single best turn of the game (most words in one go), for the awards.
+const withBest = (s) => {
+  const n = (s.turnWords || []).length;
+  if (!s.activePlayerId || n <= (s.bestTurn?.n || 0)) return s.bestTurn || null;
+  return { pid: s.activePlayerId, teamId: s.teams[s.activeTeamIdx]?.id, n };
+};
 function advanceTurn(s, keepCard) {
   let idx = s.activeTeamIdx, tries = 0;
   do { idx = (idx + 1) % s.teams.length; tries++; } while (!canPlay(s, idx) && tries <= s.teams.length);
   if (!canPlay(s, idx)) return { ...s, phase: "endgame", running: false, paused: false };
   return { ...s, activeTeamIdx: idx, activePlayerId: null, phase: "ready", running: false, timeLeft: 0,
     activeCard: keepCard ? s.activeCard : null, turnNumber: s.turnNumber + 1,
-    lastTurn: recapOf(s), turnWords: [], undoable: 0, paused: false };
+    lastTurn: recapOf(s), bestTurn: withBest(s), turnWords: [], undoable: 0, paused: false };
 }
 function resolveDeckEmpty(s) {
-  if (s.currentRound >= optionsOf(s).rounds) return { ...s, phase: "endgame", running: false, activeCard: null, lastTurn: recapOf(s), undoable: 0 };
+  if (s.currentRound >= optionsOf(s).rounds) return { ...s, phase: "endgame", running: false, activeCard: null, lastTurn: recapOf(s), bestTurn: withBest(s), undoable: 0 };
   // The discard is reshuffled into a fresh deck, so earlier cards can no
   // longer be taken back.
   return { ...s, deck: shuffle(s.discard), discard: [], activeCard: null, currentRound: s.currentRound + 1,
@@ -185,7 +191,7 @@ const bumpStat = (s, pid, key, by) => {
 const fresh = (s) => ({ deck: shuffle(s.bowl), discard: [], activeCard: null, currentRound: 1,
   activeTeamIdx: firstTeam(s), activePlayerId: null, scores: zeros(s.teams),
   timeLeft: optionsOf(s).turnSeconds, running: false, turnNumber: 1,
-  turnWords: [], undoable: 0, lastTurn: null, stats: {}, paused: false, cardTime: {} });
+  turnWords: [], undoable: 0, lastTurn: null, stats: {}, paused: false, cardTime: {}, bestTurn: null });
 
 export const initial = {
   phase: "lobby", teams: [], players: [], bowl: [], wordCounts: {}, wordBy: {},
@@ -353,7 +359,7 @@ export function reducer(state, a) {
     // Host moves a player to another group (lobby only).
     case "MOVE_PLAYER": return state.phase === "lobby" && state.teams.some((t) => t.id === a.teamId) && state.players.some((p) => p.id === a.id)
       ? { ...state, players: state.players.map((p) => p.id === a.id ? { ...p, teamId: a.teamId } : p) } : state;
-    case "END_GAME": return state.phase === "lobby" || state.phase === "endgame" ? state : { ...state, phase: "endgame", running: false, paused: false };
+    case "END_GAME": return state.phase === "lobby" || state.phase === "endgame" ? state : { ...state, phase: "endgame", running: false, paused: false, bestTurn: withBest(state) };
     case "PLAY_AGAIN": return state.phase !== "endgame" ? state : { ...state, phase: "ready", ...fresh(state) };
     // Back to the lobby with the same crew and groups but an empty wordlist,
     // so everyone writes new words (and the host can change the house rules).
@@ -379,6 +385,16 @@ export function viewFor(s, pid) {
   // Best clue-giver of the game - only meaningful when people use their own phones.
   const best = s.phase === "endgame" && !o.onePhone
     ? s.players.filter((p) => stats[p.id]?.words > 0).sort((a, b) => stats[b.id].words - stats[a.id].words)[0] : null;
+  // Did the turn that just ended put its team in front? (A fun thing to shout.)
+  const sum = (id) => (s.scores[id] || []).reduce((a, b) => a + b, 0);
+  const lt = (s.phase === "ready" || s.phase === "endgame") ? (s.lastTurn || null) : null;
+  let tookLead = false;
+  if (lt && lt.words.length && s.phase === "ready" && s.teams.length > 1) {
+    const mine = sum(lt.teamId), rest = Math.max(...s.teams.filter((t) => t.id !== lt.teamId).map((t) => sum(t.id)));
+    tookLead = mine > rest && mine - lt.words.length <= rest;
+  }
+  const bt = s.phase === "endgame" && s.bestTurn?.n >= 2 ? s.bestTurn : null;
+  const btName = bt && (o.onePhone ? s.teams.find((t) => t.id === bt.teamId)?.name : s.players.find((p) => p.id === bt.pid)?.name);
   return {
     turnSeconds: o.turnSeconds, rounds: o.rounds, skips: o.skips, onePhone: o.onePhone, passed,
     myId: pid, isHost: !!me?.isHost,
@@ -388,7 +404,8 @@ export function viewFor(s, pid) {
     canSkip: o.skips && s.phase === "play" && s.running && isActive && !!s.activeCard && s.deck.length > 0,
     // Recap of the finished turn: words already guessed out loud, shown to
     // everyone only once that turn is over.
-    lastTurn: (s.phase === "ready" || s.phase === "endgame") ? (s.lastTurn || null) : null,
+    lastTurn: lt && { ...lt, tookLead },
+    bestTurn: bt && btName ? { name: btName, n: bt.n, teamId: bt.teamId } : null,
     suggested: s.phase === "ready" && !passed && upNext && teamPlayers(s, s.activeTeamIdx).length > 1 ? { id: upNext.id, name: upNext.name } : null,
     mvp: best ? { name: best.name, words: stats[best.id].words, teamId: best.teamId } : null,
     paused: !!s.paused,

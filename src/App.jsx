@@ -7,7 +7,7 @@ import { play, unlockAudio, isMuted, setMuted, keepAwake } from "./sfx.js";
 import { LANGS, detectLang, saveLang, makeT, randomTeamName, defaultDeck } from "./i18n.js";
 import {
   RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon,
-  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, MoonIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
+  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, MoonIcon, ZapIcon, FireIcon, StarIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
 } from "./pixel.jsx";
 import { CSS } from "./styles.js";
 import { currentTheme, setTheme, applyTheme, watchSystemTheme } from "./theme.js";
@@ -887,10 +887,20 @@ function ConnSteps({ stage }) {
 // word immediately and reconcile when the host's authoritative view lands.
 // The host itself dispatches synchronously, so it shows the real word as-is.
 function GameView({ view, onIntent, onHost, optimistic = false }) {
-  const accent = view.phase === "endgame" ? BRAND_ACCENT : view.round?.accent || BRAND_ACCENT;
+  const tr = useT();
+  // The whole screen takes the colour of whoever the moment belongs to: the
+  // team that is up, the round being announced, or the winners.
+  const inTurn = view.phase === "ready" || view.phase === "play";
+  const sum = (id) => (view.scores[id] || []).reduce((a, b) => a + b, 0);
+  const winner = view.phase === "endgame" ? [...view.teams].sort((a, b) => sum(b.id) - sum(a.id))[0] : null;
+  const accent = (inTurn ? view.teamUpColor : winner ? winner.color : view.round?.accent) || BRAND_ACCENT;
+  const low = view.phase === "play" && !view.paused && view.timeLeft <= 10 && view.timeLeft > 0;
   useGameSfx(view);
+  const timeUp = useTimeUp(view);
   return (
-    <div style={{ "--accent": accent }}>
+    <div className="fb-game" style={{ "--accent": accent }}>
+      <div className={`fb-stagebg ${low ? "low" : ""}`} aria-hidden="true" />
+      {timeUp && <div className="fb-timeup" role="status"><span>{tr("play.timeUp")}</span></div>}
       {view.phase === "ready" && <Ready v={view} onIntent={onIntent} />}
       {view.phase === "play" && <Play v={view} onIntent={onIntent} optimistic={optimistic} />}
       {view.phase === "transition" && <Transition v={view} onIntent={onIntent} />}
@@ -898,6 +908,17 @@ function GameView({ view, onIntent, onHost, optimistic = false }) {
       {(view.phase === "ready" || view.phase === "play") && view.round && <RoundProgress n={view.round.n} of={view.rounds} />}
     </div>
   );
+}
+// A big "TIME!" stamp on every phone when the clock (not the host) ends a turn.
+function useTimeUp(view) {
+  const prev = useRef(null);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const was = prev.current; prev.current = view;
+    if (was && was.phase === "play" && view.phase === "ready" && was.timeLeft <= 2) setOn(true);
+  }, [view]);
+  useEffect(() => { if (!on) return; const id = setTimeout(() => setOn(false), 1300); return () => clearTimeout(id); }, [on]);
+  return on;
 }
 // Sound + haptics, driven purely by how the view changes. The clock sounds
 // (ticks, buzzer) and the tap feedback only play on the phone that is giving
@@ -985,6 +1006,7 @@ function Recap({ v }) {
     <div className="fb-recap" style={{ "--tc": team?.color }}>
       <div className="fb-recaphead"><AlarmIcon /> {lt.words.length ? tr("ready.recap", { name, n: lt.words.length }) : tr("ready.recapNone", { name })}</div>
       {lt.words.length > 0 && <div className="fb-recapwords">{lt.words.map((w, i) => <span key={i}>{w}</span>)}</div>}
+      {lt.tookLead && team && <div className="fb-lead"><ZapIcon /> {tr("ready.tookLead", { team: team.name })}</div>}
     </div>
   );
 }
@@ -1113,7 +1135,7 @@ function Play({ v, onIntent, optimistic }) {
     <div className="fb-card fb-stack">
       <div className="fb-playhead">
         <RoundLine r={r} />
-        <span className="fb-turncount" key={v.turnCount} style={{ "--tc": v.teamUpColor }}><b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
+        <span className={`fb-turncount ${v.turnCount >= 3 ? "hot" : ""}`} key={v.turnCount} style={{ "--tc": v.teamUpColor }}>{v.turnCount >= 3 && <FireIcon />}<b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
       </div>
       <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} compact={v.isActive} paused={v.paused} />
       {v.paused && <div className="fb-pausedbar" role="status"><b>{tr("play.paused")}</b> {tr("play.pausedHint")}</div>}
@@ -1142,11 +1164,15 @@ function Transition({ v, onIntent }) {
   const tr = useT();
   const r = v.round;
   return (
-    <div className="fb-modal" style={{ "--accent": r.accent }}>
+    <div className="fb-modal fb-poster" style={{ "--accent": r.accent }}>
+      <div className="fb-posterhead">
+        <span className="fb-posterkick">{tr("trans.round", { n: r.n, of: v.rounds })}</span>
+        <span className="fb-posterico"><RoundIcon n={r.n} /></span>
+        <h1 className="fb-postername">{tr(`round.${r.n}.name`)}</h1>
+        {tr(`round.${r.n}.setup`) && <p className="fb-postersub">{tr(`round.${r.n}.setup`)}</p>}
+      </div>
       <div className="fb-card fb-stack fb-center">
-        <div className="fb-flash big">{tr("trans.roundOver")}</div>
-        <p className="fb-paused">{tr("trans.pausedLead")} <b>{v.timeLeft}s</b> {tr("trans.pausedLeft")}</p>
-        <div className="fb-nextsetup"><span className="fb-nextsetuphead"><RoundIcon n={r.n} /> <Tr value={tr("trans.roundIs", { n: r.n, name: tr(`round.${r.n}.name`).toUpperCase() })} /></span>{tr(`round.${r.n}.setup`) && <span>{tr(`round.${r.n}.setup`)}</span>}</div>
+        <p className="fb-paused">{tr("trans.roundOver")} · <b>{v.timeLeft}s</b> {tr("trans.pausedLeft")}</p>
         <RoundProgress n={r.n} of={v.rounds} />
         <Rules r={r} />
         <Standings v={v} />
@@ -1197,10 +1223,20 @@ function Endgame({ v, onHost }) {
           <span className="fb-ranktotal">{total(t.id)}</span>
         </div>
       ))}
-      {v.mvp && (
-        <div className="fb-mvp" style={{ "--tc": v.teams.find((t) => t.id === v.mvp.teamId)?.color }}>
-          <span className="fb-h2">{tr("end.mvp")}</span>
-          <b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b>
+      {(v.mvp || v.bestTurn) && (
+        <div className="fb-awards">
+          {v.mvp && (
+            <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.mvp.teamId)?.color }}>
+              <span className="fb-awardico"><StarIcon /></span>
+              <span className="fb-awardtext"><span className="fb-h2">{tr("end.mvp")}</span><b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b></span>
+            </div>
+          )}
+          {v.bestTurn && (
+            <div className="fb-award" style={{ "--tc": v.teams.find((t) => t.id === v.bestTurn.teamId)?.color }}>
+              <span className="fb-awardico"><FireIcon /></span>
+              <span className="fb-awardtext"><span className="fb-h2">{tr("end.bestTurn")}</span><b>{tr("end.bestTurnLine", { name: v.bestTurn.name, n: v.bestTurn.n })}</b></span>
+            </div>
+          )}
         </div>
       )}
       {v.toughest?.length > 0 && (

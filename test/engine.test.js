@@ -605,6 +605,7 @@ describe("recap, stats and new games", () => {
     expect(viewFor(n, "p2").turnCount).toBe(1);
     n = reducer(n, { type: "TICK", seconds: 999 });
     expect(n.lastTurn).toEqual({ teamId: t1.id, giverName: giver.name, words: [won] });
+    expect(viewFor(n, "p2").lastTurn.tookLead).toBe(true); // 1-0: that turn put them in front
     expect(n.turnWords).toEqual([]);
     n = reducer(n, { type: "FORCE_NEXT" }); // back round to team 1
     expect(n.lastTurn).toBeNull();          // nobody gave that turn
@@ -618,6 +619,24 @@ describe("recap, stats and new games", () => {
     n = reducer(n, { type: "CORRECT", fromId: giver.id });
     n = reducer(n, { type: "END_GAME" });
     expect(viewFor(n, "p2").mvp).toEqual({ name: giver.name, words: 2, teamId: giver.teamId });
+  });
+  it("remembers the best single turn for the awards", () => {
+    const { s } = startedGame(["a", "b", "c", "d", "e", "f"]);
+    const { g, giver } = claim(s);
+    let n = reducer(g, { type: "CORRECT", fromId: giver.id });
+    n = reducer(n, { type: "CORRECT", fromId: giver.id });
+    n = reducer(n, { type: "CORRECT", fromId: giver.id });
+    expect(viewFor(n, "p2").bestTurn).toBeNull(); // only on the final scoreboard
+    n = reducer(n, { type: "TICK", seconds: 999 });
+    expect(n.bestTurn).toEqual({ pid: giver.id, teamId: giver.teamId, n: 3 });
+    const second = claim(n);
+    n = reducer(second.g, { type: "CORRECT", fromId: second.giver.id });
+    n = reducer(n, { type: "TICK", seconds: 999 });
+    expect(n.bestTurn.n).toBe(3); // a 1-word turn does not replace it
+    expect(viewFor(n, "p2").lastTurn.tookLead).toBe(false); // 3-1: still behind
+    n = reducer(n, { type: "END_GAME" });
+    expect(viewFor(n, "p2").bestTurn).toEqual({ name: giver.name, n: 3, teamId: giver.teamId });
+    expect(reducer(n, { type: "PLAY_AGAIN" }).bestTurn).toBeNull();
   });
   it("SHUFFLE_TEAMS deals everyone out evenly", () => {
     let s = run(initial, [{ type: "ADD_TEAM" }, { type: "ADD_TEAM" }]);
