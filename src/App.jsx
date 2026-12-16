@@ -263,48 +263,70 @@ function AppInner() {
   );
 }
 function Landing({ onPick }) {
-  const t = useT();
+  const { lang, t } = useLang();
   const how = t("landing.how") || [];
+  // A live taste of the game: one word slip, replayed through all five rounds
+  // while the poster changes to each round's colour.
+  const words = useMemo(() => sampleDeck(40, defaultDeck(lang)).filter((w) => w.length <= 11).slice(0, 10), [lang]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setTick((x) => x + 1), 2800);
+    return () => clearInterval(id);
+  }, []);
+  const r = ROUNDS[tick % ROUNDS.length];
+  // The word changes once per lap of the rounds: same word, five ways.
+  const word = words.length ? words[Math.floor(tick / ROUNDS.length) % words.length] : "";
   return (
-    <div className="fb-stack fb-landing">
-      <div className="fb-hero">
-        <div className="fb-sliprow" aria-hidden="true">{(t("landing.slips") || []).map((w, i) => <span key={i}>{w}</span>)}</div>
-        <h1 className="fb-herobrand">MURRAY'S GAME</h1>
-        <div className="fb-herotag">{t("landing.heroTag")}</div>
-        <div className="fb-herosub">{t("landing.heroSub")}</div>
-      </div>
-      <div className="fb-cta">
-        <button className="fb-btn fb-big" onClick={() => onPick("host")}>{t("landing.openRoom")}</button>
-        <button className="fb-btn fb-big fb-ghost" onClick={() => onPick("client")}>{t("landing.joinRoom")}</button>
-        <p className="fb-tiny fb-free">{t("landing.free")}</p>
-      </div>
-      <div className="fb-card fb-stack">
+    <div className="fb-landing" style={{ "--accent": r.accent }}>
+      <div className="fb-stagebg" aria-hidden="true" />
+      <header className="fb-lhero">
+        <div className="fb-lhead">
+          <h1 className="fb-herobrand">Murray's<br />Game</h1>
+          <div className="fb-herotag">{t("landing.heroTag")}</div>
+        </div>
+        <div className="fb-demo" aria-hidden="true">
+          {word && <div className="fb-slip fb-demoslip" key={word}><div className="fb-word" data-word={word}>{word}</div></div>}
+          <div className="fb-demoround" key={r.n}>
+            <span className="fb-demoico"><RoundIcon n={r.n} /></span>
+            <span><b>{t(`round.${r.n}.name`)}</b><i>{t(`round.${r.n}.gloss`)}</i></span>
+          </div>
+          <div className="fb-demodots">{ROUNDS.map((x) => <i key={x.n} className={x.n === r.n ? "on" : ""} />)}</div>
+        </div>
+        <div className="fb-cta">
+          <button className="fb-btn fb-big fb-ctamain" onClick={() => onPick("host")}><PlayIcon className="fb-ico-l" />{t("landing.openRoom")}</button>
+          <button className="fb-btn fb-big fb-ghost" onClick={() => onPick("client")}>{t("landing.joinRoom")}</button>
+          <p className="fb-free">{t("landing.free")}</p>
+        </div>
+      </header>
+      <section className="fb-card fb-stack fb-lhow">
         <h2 className="fb-h2">{t("landing.howTitle")}</h2>
         <ol className="fb-how">
           {how.map((st, i) => (
             <li key={i}><span className="fb-hown">{i + 1}</span><div><b>{st.h}</b><p>{st.p}</p></div></li>
           ))}
         </ol>
-      </div>
-      <div className="fb-card fb-stack">
-        <h2 className="fb-h2">{t("landing.roundsTitle")}</h2>
-        <p className="fb-muted fb-harder">{t("landing.harder")}</p>
-        <ol className="fb-rounds">
-          {ROUNDS.map((r) => (
-            <li key={r.n} style={{ "--tc": r.accent }}>
-              <span className="fb-rbadge"><RoundIcon n={r.n} /></span>
-              <div><span className="fb-rname">{t(`round.${r.n}.name`)}</span><span className="fb-rgloss">{t(`round.${r.n}.gloss`)}</span></div>
+      </section>
+      <section className="fb-lrounds">
+        <h2 className="fb-lsect">{t("landing.roundsTitle")}</h2>
+        <p className="fb-lsectsub">{t("landing.harder")}</p>
+        <ol className="fb-rtiles">
+          {ROUNDS.map((x) => (
+            <li key={x.n} className={x.n === r.n ? "now" : ""} style={{ "--tc": x.accent }}>
+              <span className="fb-rtnum">{x.n}</span>
+              <span className="fb-rtico"><RoundIcon n={x.n} /></span>
+              <span className="fb-rttext"><b>{t(`round.${x.n}.name`)}</b><i>{t(`round.${x.n}.gloss`)}</i></span>
             </li>
           ))}
         </ol>
-      </div>
-      <div className="fb-card fb-stack">
+      </section>
+      <section className="fb-card fb-stack fb-labout">
         <p className="fb-muted">{t("landing.lead")} <b>Fishbowl</b>, <b>Celebrity</b>, <b>Salad Bowl</b>, <b>Monikers</b> {t("landing.or")} <b>{t("landing.hatGame")}</b>. {t("landing.tail")}</p>
         <div className="fb-murray">
           <span className="fb-murraypic"><MurrayPix size={58} /></span>
           <p className="fb-tiny">{t("landing.named")}</p>
         </div>
-      </div>
+      </section>
       <a className="fb-foot" href="https://github.com/mmichelli/Murrays-game" target="_blank" rel="noreferrer">{t("landing.source")}</a>
     </div>
   );
