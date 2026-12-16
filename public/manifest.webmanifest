@@ -1,0 +1,15 @@
+{
+  "name": "Murray's Game",
+  "short_name": "Murray's Game",
+  "description": "A five-round Fishbowl party game that runs phone to phone in the browser.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E7EAED",
+  "theme_color": "#E7EAED",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

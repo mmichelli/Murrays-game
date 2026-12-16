@@ -12,14 +12,24 @@
 // colour. All player-facing copy (name, setup, allowed/never) lives in the
 // i18n tables, and the clue-style icons are pixel art keyed by round number.
 export const ROUNDS = [
-  { n: 1, name: "Describe",   accent: "#1F51FF" },
-  { n: 2, name: "Charades",   accent: "#3B6EA5" },
-  { n: 3, name: "One Word",   accent: "#B15E86" },
-  { n: 4, name: "Hands Only", accent: "#3E8E72" },
-  { n: 5, name: "Face Only",  accent: "#6B5B9A" },
+  { n: 1, name: "Describe",   accent: "#2B5FD9" },
+  { n: 2, name: "Charades",   accent: "#C4520F" },
+  { n: 3, name: "One Word",   accent: "#C2337A" },
+  { n: 4, name: "Hands Only", accent: "#17805A" },
+  { n: 5, name: "Face Only",  accent: "#7C4DDB" },
 ];
-export const PALETTE = ["#3B6EA5", "#B15E86", "#3E8E72", "#6B5B9A", "#1F51FF", "#2E8B8B"];
+// Team colours: six clearly different hues, each dark enough to carry white
+// text (>= 4.5:1), so a team is never told apart by a shade of blue alone.
+export const PALETTE = ["#2B5FD9", "#C2337A", "#17805A", "#C4520F", "#7C4DDB", "#0E7C86"];
 export const MIN_WORDS = 4, MAX_TEAMS = 6, TURN_SECONDS = 60;
+// House rules the host can set in the lobby. `rounds: 3` is the classic
+// Describe / Charades / One Word game; 5 adds Hands Only and Face Only.
+// `skips` lets the giver push a card to the bottom of the bowl. `onePhone`
+// is pass-and-play: the host's phone can give clues for every team, so the
+// game works with a single device (other phones may still join).
+export const TURN_CHOICES = [30, 45, 60, 90], ROUND_CHOICES = [3, 5];
+export const DEFAULT_OPTIONS = { turnSeconds: TURN_SECONDS, rounds: 5, skips: false, onePhone: false };
+export const optionsOf = (s) => ({ ...DEFAULT_OPTIONS, ...(s?.options || {}) });
 // How many upcoming cards the active clue-giver's device may hold, so a tap
 // flips instantly and a brief connection blip doesn't stall the turn. The
 // buffer lives ONLY in the active giver's view - never any other device.
@@ -104,7 +114,12 @@ export function resolveIce() {
 }
 // Single source of truth for how we open a PeerJS peer - every `new Peer`
 // MUST go through this so the ICE servers above actually get used.
-export const peerOptions = (extra = {}) => ({ debug: 1, config: { iceServers: resolveIce() }, ...extra });
+// A page can also point the handshake at its own PeerJS broker by setting
+// `globalThis.MRYSG_PEER` (e.g. { host, port, path, secure }).
+export const peerOptions = (extra = {}) => {
+  const own = typeof globalThis !== "undefined" && globalThis.MRYSG_PEER && typeof globalThis.MRYSG_PEER === "object" ? globalThis.MRYSG_PEER : {};
+  return { debug: 1, config: { iceServers: resolveIce() }, ...own, ...extra };
+};
 
 export const uid = () => Math.random().toString(36).slice(2, 8);
 export const shuffle = (a0) => { const a = [...a0]; for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -130,24 +145,51 @@ export const waitIce = (pc) => pc.iceGatheringState === "complete" ? Promise.res
 
 /* ----------------------- authoritative engine --------------------- */
 const teamPlayers = (s, idx) => s.players.filter((p) => p.teamId === s.teams[idx]?.id);
+// A team can take a turn if it has players - or, in one-phone mode, always
+// (the host's phone gives for everyone, so rosters don't matter).
+const canPlay = (s, idx) => optionsOf(s).onePhone || teamPlayers(s, idx).length > 0;
+// What just happened, for the recap everyone sees between turns. Only words
+// that were already guessed out loud go in here - never the card in hand.
+const recapOf = (s) => s.activePlayerId ? {
+  teamId: s.teams[s.activeTeamIdx]?.id,
+  giverName: s.players.find((p) => p.id === s.activePlayerId)?.name || "",
+  words: s.turnWords || [],
+} : null;
 function advanceTurn(s, keepCard) {
   let idx = s.activeTeamIdx, tries = 0;
-  do { idx = (idx + 1) % s.teams.length; tries++; } while (teamPlayers(s, idx).length === 0 && tries <= s.teams.length);
-  if (teamPlayers(s, idx).length === 0) return { ...s, phase: "endgame", running: false };
+  do { idx = (idx + 1) % s.teams.length; tries++; } while (!canPlay(s, idx) && tries <= s.teams.length);
+  if (!canPlay(s, idx)) return { ...s, phase: "endgame", running: false };
   return { ...s, activeTeamIdx: idx, activePlayerId: null, phase: "ready", running: false, timeLeft: 0,
-    activeCard: keepCard ? s.activeCard : null, turnNumber: s.turnNumber + 1 };
+    activeCard: keepCard ? s.activeCard : null, turnNumber: s.turnNumber + 1,
+    lastTurn: recapOf(s), turnWords: [], undoable: 0 };
 }
 function resolveDeckEmpty(s) {
-  if (s.currentRound >= 5) return { ...s, phase: "endgame", running: false, activeCard: null };
+  if (s.currentRound >= optionsOf(s).rounds) return { ...s, phase: "endgame", running: false, activeCard: null, lastTurn: recapOf(s), undoable: 0 };
+  // The discard is reshuffled into a fresh deck, so earlier cards can no
+  // longer be taken back.
   return { ...s, deck: shuffle(s.discard), discard: [], activeCard: null, currentRound: s.currentRound + 1,
-    phase: "transition", running: false };
+    phase: "transition", running: false, undoable: 0 };
 }
+const firstTeam = (s) => { const i = s.teams.findIndex((_, idx) => canPlay(s, idx)); return i < 0 ? 0 : i; };
+const bumpStat = (s, pid, key, by) => {
+  const cur = (s.stats || {})[pid] || { turns: 0, words: 0 };
+  return { ...(s.stats || {}), [pid]: { ...cur, [key]: Math.max(0, cur[key] + by) } };
+};
+const fresh = (s) => ({ deck: shuffle(s.bowl), discard: [], activeCard: null, currentRound: 1,
+  activeTeamIdx: firstTeam(s), activePlayerId: null, scores: zeros(s.teams),
+  timeLeft: optionsOf(s).turnSeconds, running: false, turnNumber: 1,
+  turnWords: [], undoable: 0, lastTurn: null, stats: {} });
 
 export const initial = {
   phase: "lobby", teams: [], players: [], bowl: [], wordCounts: {}, wordBy: {},
   deck: [], discard: [], activeCard: null,
   currentRound: 1, activeTeamIdx: 0, activePlayerId: null,
   timeLeft: TURN_SECONDS, running: false, scores: {}, turnNumber: 1,
+  options: DEFAULT_OPTIONS,
+  turnWords: [],   // cards scored in the turn in progress
+  undoable: 0,     // how many of those can still be taken back
+  lastTurn: null,  // recap of the turn that just ended
+  stats: {},       // per player: turns given, words their team got from them
 };
 
 export function reducer(state, a) {
@@ -177,6 +219,24 @@ export function reducer(state, a) {
     // backgrounding or signal blip never unravels the game. We only flip a
     // flag; the React host prunes long-gone lobby ghosts on a grace timer.
     case "SET_CONNECTED": return { ...state, players: state.players.map((p) => p.id === a.id ? { ...p, connected: a.connected } : p) };
+    // Deal everyone out evenly at random - for when nobody wants to pick.
+    case "SHUFFLE_TEAMS": {
+      if (state.phase !== "lobby" || !state.teams.length) return state;
+      const order = shuffle(state.players.map((p) => p.id));
+      const seat = Object.fromEntries(order.map((id, i) => [id, state.teams[i % state.teams.length].id]));
+      return { ...state, players: state.players.map((p) => ({ ...p, teamId: seat[p.id] })) };
+    }
+    case "SET_OPTIONS": {
+      if (state.phase !== "lobby") return state;
+      const cur = optionsOf(state), o = a.options || {};
+      const next = {
+        turnSeconds: TURN_CHOICES.includes(o.turnSeconds) ? o.turnSeconds : cur.turnSeconds,
+        rounds: ROUND_CHOICES.includes(o.rounds) ? o.rounds : cur.rounds,
+        skips: typeof o.skips === "boolean" ? o.skips : cur.skips,
+        onePhone: typeof o.onePhone === "boolean" ? o.onePhone : cur.onePhone,
+      };
+      return { ...state, options: next, timeLeft: next.turnSeconds };
+    }
     case "SET_TEAM": return { ...state, players: state.players.map((p) => p.id === a.id ? { ...p, teamId: a.teamId } : p) };
     case "ADD_WORDS": {
       const have = new Set(state.bowl.map((w) => w.toLowerCase()));
@@ -205,19 +265,22 @@ export function reducer(state, a) {
 
     case "START_GAME": {
       const teams = state.teams.map((t, i) => ({ ...t, color: PALETTE[i % PALETTE.length] }));
-      const first = teams.findIndex((t) => state.players.some((p) => p.teamId === t.id));
-      return { ...state, teams, phase: "ready", deck: shuffle(state.bowl), discard: [], activeCard: null,
-        currentRound: 1, activeTeamIdx: first < 0 ? 0 : first, activePlayerId: null,
-        scores: zeros(teams), timeLeft: TURN_SECONDS, running: false, turnNumber: 1 };
+      const s = { ...state, teams, options: optionsOf(state) };
+      return { ...s, phase: "ready", ...fresh(s) };
     }
 
     case "CLAIM_AND_BEGIN": {
       if (state.phase !== "ready" || state.activePlayerId) return state;
       const me = state.players.find((p) => p.id === a.fromId);
-      if (!me || me.teamId !== state.teams[state.activeTeamIdx].id) return state;
+      if (!me) return state;
+      // Normally only the team that's up may claim; in one-phone mode the
+      // host's phone is handed around, so it can claim for any team.
+      const passed = optionsOf(state).onePhone && me.isHost;
+      if (!passed && me.teamId !== state.teams[state.activeTeamIdx].id) return state;
       let { deck, activeCard } = state;
       if (!activeCard && deck.length) { activeCard = deck[0]; deck = deck.slice(1); }
-      return { ...state, activePlayerId: a.fromId, phase: "play", running: true, timeLeft: TURN_SECONDS, deck, activeCard };
+      return { ...state, activePlayerId: a.fromId, phase: "play", running: true, timeLeft: optionsOf(state).turnSeconds,
+        deck, activeCard, turnWords: [], undoable: 0, stats: bumpStat(state, a.fromId, "turns", 1) };
     }
 
     case "CORRECT": {
@@ -225,8 +288,29 @@ export function reducer(state, a) {
       const id = state.teams[state.activeTeamIdx].id;
       const scores = { ...state.scores, [id]: state.scores[id].map((v, i) => i === state.currentRound - 1 ? v + 1 : v) };
       const discard = [...state.discard, state.activeCard];
-      if (state.deck.length === 0) return resolveDeckEmpty({ ...state, scores, discard, activeCard: null });
-      return { ...state, scores, discard, activeCard: state.deck[0], deck: state.deck.slice(1) };
+      const scored = { ...state, scores, discard, turnWords: [...(state.turnWords || []), state.activeCard],
+        undoable: (state.undoable || 0) + 1, stats: bumpStat(state, a.fromId, "words", 1) };
+      if (state.deck.length === 0) return resolveDeckEmpty({ ...scored, activeCard: null });
+      return { ...scored, activeCard: state.deck[0], deck: state.deck.slice(1) };
+    }
+    // Take back the last CORRECT of this turn (a fat-fingered tap): the card
+    // in hand goes back on top of the deck and the previous one returns.
+    case "UNDO": {
+      if (state.phase !== "play" || !state.running || a.fromId !== state.activePlayerId) return state;
+      if (!(state.undoable > 0) || !state.discard.length) return state;
+      const id = state.teams[state.activeTeamIdx].id;
+      const back = state.discard[state.discard.length - 1];
+      const scores = { ...state.scores, [id]: state.scores[id].map((v, i) => i === state.currentRound - 1 ? Math.max(0, v - 1) : v) };
+      return { ...state, scores, discard: state.discard.slice(0, -1), turnWords: (state.turnWords || []).slice(0, -1),
+        undoable: state.undoable - 1, stats: bumpStat(state, a.fromId, "words", -1),
+        deck: state.activeCard ? [state.activeCard, ...state.deck] : state.deck, activeCard: back };
+    }
+    // House rule (off by default): push the card to the bottom of the bowl.
+    case "SKIP": {
+      if (!optionsOf(state).skips) return state;
+      if (state.phase !== "play" || !state.running || !state.activeCard || a.fromId !== state.activePlayerId) return state;
+      if (state.deck.length === 0) return state; // last card - nothing to swap it for
+      return { ...state, activeCard: state.deck[0], deck: [...state.deck.slice(1), state.activeCard], undoable: 0 };
     }
 
     case "TICK": {
@@ -244,14 +328,17 @@ export function reducer(state, a) {
       if (deck.length) { activeCard = deck[0]; deck = deck.slice(1); }
       return { ...state, phase: "play", running: true, deck, activeCard };
     }
-    case "FORCE_NEXT": return ["ready", "play", "transition"].includes(state.phase) ? advanceTurn({ ...state, running: false }, false) : state;
-    case "END_GAME": return { ...state, phase: "endgame", running: false };
-    case "PLAY_AGAIN": {
-      const first = state.teams.findIndex((t) => state.players.some((p) => p.teamId === t.id));
-      return { ...state, phase: "ready", deck: shuffle(state.bowl), discard: [], activeCard: null, currentRound: 1,
-        activeTeamIdx: first < 0 ? 0 : first, activePlayerId: null, scores: zeros(state.teams),
-        timeLeft: TURN_SECONDS, running: false, turnNumber: 1 };
-    }
+    // Host override. The card in hand stays in play (the next giver inherits
+    // it) - dropping it would lose that word for the rest of the game, and a
+    // bowl emptied that way could never finish the round. (Found by TLC, see
+    // specs/MurraysGame.tla: CardConservation.)
+    case "FORCE_NEXT": return ["ready", "play", "transition"].includes(state.phase) ? advanceTurn({ ...state, running: false }, true) : state;
+    case "END_GAME": return state.phase === "lobby" || state.phase === "endgame" ? state : { ...state, phase: "endgame", running: false };
+    case "PLAY_AGAIN": return state.phase !== "endgame" ? state : { ...state, phase: "ready", ...fresh(state) };
+    // Back to the lobby with the same crew and groups but an empty wordlist,
+    // so everyone writes new words (and the host can change the house rules).
+    case "NEW_GAME": return state.phase !== "endgame" ? state
+      : { ...state, phase: "lobby", ...fresh({ ...state, bowl: [] }), bowl: [], wordCounts: {}, wordBy: {}, scores: {} };
     default: return state;
   }
 }
@@ -262,14 +349,34 @@ export function viewFor(s, pid) {
   const me = s.players.find((p) => p.id === pid);
   const up = s.teams[s.activeTeamIdx];
   const isActive = s.activePlayerId === pid;
-  const myTeamUp = me && up && me.teamId === up.id;
+  const myTeamUp = !!(me && up && me.teamId === up.id);
+  const o = optionsOf(s);
+  const passed = !!(o.onePhone && me?.isHost); // this phone is being handed around
+  const stats = s.stats || {};
+  // Nudge the team towards whoever has given the fewest turns so far.
+  const upNext = up ? s.players.filter((p) => p.teamId === up.id && p.connected !== false)
+    .sort((a, b) => (stats[a.id]?.turns || 0) - (stats[b.id]?.turns || 0))[0] : null;
+  // Best clue-giver of the game - only meaningful when people use their own phones.
+  const best = s.phase === "endgame" && !o.onePhone
+    ? s.players.filter((p) => stats[p.id]?.words > 0).sort((a, b) => stats[b.id].words - stats[a.id].words)[0] : null;
   return {
+    turnSeconds: o.turnSeconds, rounds: o.rounds, skips: o.skips, onePhone: o.onePhone, passed,
+    myId: pid, isHost: !!me?.isHost,
+    turnCount: (s.turnWords || []).length,
+    cardsLeft: s.deck.length + (s.activeCard ? 1 : 0),
+    canUndo: s.phase === "play" && s.running && isActive && (s.undoable || 0) > 0,
+    canSkip: o.skips && s.phase === "play" && s.running && isActive && !!s.activeCard && s.deck.length > 0,
+    // Recap of the finished turn: words already guessed out loud, shown to
+    // everyone only once that turn is over.
+    lastTurn: (s.phase === "ready" || s.phase === "endgame") ? (s.lastTurn || null) : null,
+    suggested: s.phase === "ready" && !passed && upNext && teamPlayers(s, s.activeTeamIdx).length > 1 ? { id: upNext.id, name: upNext.name } : null,
+    mvp: best ? { name: best.name, words: stats[best.id].words, teamId: best.teamId } : null,
     phase: s.phase, round: r && { ...r }, teams: s.teams,
     teamUpId: up?.id, teamUpName: up?.name, teamUpColor: up?.color,
     activeName: s.players.find((p) => p.id === s.activePlayerId)?.name || "",
     timeLeft: s.timeLeft, running: s.running, scores: s.scores, turnNumber: s.turnNumber,
     myTeamId: me?.teamId, isActive,
-    canClaim: s.phase === "ready" && !s.activePlayerId && myTeamUp,
+    canClaim: s.phase === "ready" && !s.activePlayerId && (myTeamUp || passed),
     canCorrect: s.phase === "play" && s.running && isActive && !!s.activeCard,
     canResume: s.phase === "transition" && isActive,
     word: isActive && s.phase === "play" ? s.activeCard : null,
@@ -277,7 +384,7 @@ export function viewFor(s, pid) {
     // CORRECT and ride out a short drop. Empty near a round boundary (deck low),
     // so the client falls back to the host's authoritative transition there.
     nextWords: isActive && s.phase === "play" ? s.deck.slice(0, LOOKAHEAD) : [],
-    inherited: myTeamUp && s.phase === "ready" && !s.activePlayerId && !!s.activeCard && s.turnNumber > 1,
+    inherited: (myTeamUp || passed) && s.phase === "ready" && !s.activePlayerId && !!s.activeCard && s.turnNumber > 1,
   };
 }
 export const lobbyFor = (s, pid) => ({
@@ -287,6 +394,7 @@ export const lobbyFor = (s, pid) => ({
   })),
   bowlCount: s.bowl.length, started: s.phase !== "lobby", youId: pid,
   maxTeams: MAX_TEAMS, minWords: MIN_WORDS, wordsPerPlayer: WORDS_PER_PLAYER,
+  options: optionsOf(s),
   roster: s.players.map((p) => ({
     id: p.id, name: p.name, teamId: p.teamId, isHost: !!p.isHost,
     connected: p.connected !== false, words: s.wordCounts[p.id] || 0,
@@ -302,11 +410,19 @@ export const lobbyFor = (s, pid) => ({
  *   { readyState, send(str), onmessage(ev), onclose() }  plus a
  *   private `_pid` we stamp on once the player says hello.
  * ------------------------------------------------------------------ */
+const INTENTS = ["CLAIM_AND_BEGIN", "CORRECT", "UNDO", "SKIP", "RESUME"];
 export function createHostHub({ onState, initialState, nextTeamName } = {}) {
   // Rehydrate from a persisted snapshot when the host reloads, so an
   // in-progress game (players, teams, bowl, scores, round, timer) is recovered
   // and reconnecting phones rejoin the same game rather than an empty lobby.
-  let state = initialState || initial;
+  // A reload kills every channel without a close callback, so the saved
+  // `connected` flags are stale: every remote seat is offline until its phone
+  // says hello again. Without this a phone that never came back would sit in
+  // the room as "connected" forever - never pruned, and counted as present.
+  // (Found by TLC, see specs/Seats.tla: FlagMatchesChannel.)
+  let state = initialState
+    ? { ...initialState, players: (initialState.players || []).map((p) => p.isHost ? p : { ...p, connected: false }) }
+    : initial;
   const channels = new Map(); // pid -> channel
 
   const send = (ch, obj) => { if (ch && ch.readyState === "open") { try { ch.send(JSON.stringify(obj)); } catch {} } };
@@ -347,7 +463,9 @@ export function createHostHub({ onState, initialState, nextTeamName } = {}) {
       dispatch({ type: "ADD_WORDS", words: m.words || [], by: ch._pid });
     } else if (m.t === "removeWord" && ch._pid) {
       dispatch({ type: "REMOVE_WORD", word: m.word, by: ch._pid });
-    } else if (m.t === "intent" && ch._pid) {
+    } else if (m.t === "intent" && ch._pid && INTENTS.includes(m.action)) {
+      // Players may only send turn intents - never host actions like ending
+      // the game or changing the rules.
       dispatch({ type: m.action, fromId: ch._pid });
     }
   }

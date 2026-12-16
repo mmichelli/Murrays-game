@@ -224,7 +224,11 @@ describe("P2P host hub — connection + lobby protocol", () => {
     // in an empty lobby.
     const resumed = createHostHub({});
     const back = createHostHub({ initialState: snapshot });
-    expect(back.getState()).toBe(snapshot);
+    // Same game - but nobody's phone is connected to the new page yet, so the
+    // saved seat is offline until it dials back in (specs/Seats.tla).
+    expect(back.getState().bowl).toEqual(snapshot.bowl);
+    expect(back.getState().teams).toEqual(snapshot.teams);
+    expect(back.getState().players.find((p) => p.id === "ann-cid").connected).toBe(false);
     expect(resumed.getState().players).toHaveLength(0); // sanity: default is empty
 
     // The phone reconnects with its stable cid and reclaims its exact seat in
@@ -237,6 +241,61 @@ describe("P2P host hub — connection + lobby protocol", () => {
     expect(back.getState().players.filter((p) => p.id === "ann-cid")).toHaveLength(1);
     expect(back.getState().players.find((p) => p.id === "ann-cid").teamId).toBe(teamId);
     expect(back.getState().bowl).toHaveLength(4);
+    expect(back.getState().players.find((p) => p.id === "ann-cid").connected).toBe(true); // back online
+  });
+
+  it("a reloaded host keeps its own seat online and offline seats can be pruned", () => {
+    hub.dispatch({ type: "ADD_PLAYER", player: { id: "host", name: "Mo", isHost: true } });
+    hub.dispatch({ type: "ADD_PLAYER", player: { id: "gone", name: "Gus" } });
+    const back = createHostHub({ initialState: hub.getState() });
+    const byId = (id) => back.getState().players.find((p) => p.id === id);
+    expect(byId("host").connected).toBe(true);
+    expect(byId("gone").connected).toBe(false);
+  });
+
+  it("players can only send turn intents - never host actions", async () => {
+    hub.dispatch({ type: "ADD_TEAM" }); hub.dispatch({ type: "ADD_TEAM" });
+    hub.dispatch({ type: "ADD_WORDS", words: ["a", "b", "c", "d"] });
+    const a = makeClient("Ann"), b = makeClient("Ben");
+    hub.attach(a.hostSide); hub.attach(b.hostSide);
+    a.hello("ann"); b.hello("ben");
+    await flush();
+    a.send({ t: "intent", action: "START_GAME" });
+    await flush();
+    expect(hub.getState().phase).toBe("lobby");
+    hub.dispatch({ type: "START_GAME" });
+    for (const action of ["END_GAME", "FORCE_NEXT", "PLAY_AGAIN", "NEW_GAME", "SET_OPTIONS", "REMOVE_PLAYER"]) a.send({ t: "intent", action });
+    await flush();
+    expect(hub.getState().phase).toBe("ready");
+    expect(hub.getState().turnNumber).toBe(1);
+    expect(hub.getState().players).toHaveLength(2);
+  });
+
+  it("the turn recap reaches everyone only after the turn, and never holds the card in hand", async () => {
+    hub.dispatch({ type: "ADD_TEAM" }); hub.dispatch({ type: "ADD_TEAM" });
+    hub.dispatch({ type: "ADD_WORDS", words: ["a", "b", "c", "d", "e"] });
+    const a = makeClient("Ann"), b = makeClient("Ben");
+    hub.attach(a.hostSide); hub.attach(b.hostSide);
+    a.hello("ann"); b.hello("ben");
+    await flush();
+    hub.dispatch({ type: "START_GAME" });
+    const up = hub.getState().teams[hub.getState().activeTeamIdx].id;
+    const [giver, watcher] = hub.getState().players.find((p) => p.id === "ann").teamId === up ? [a, b] : [b, a];
+    giver.send({ t: "intent", action: "CLAIM_AND_BEGIN" });
+    await flush();
+    const first = giver.view.word;
+    giver.send({ t: "intent", action: "CORRECT" });
+    await flush();
+    expect(watcher.view.turnCount).toBe(1);   // watchers see the count…
+    expect(watcher.view.lastTurn).toBeNull(); // …but no words while the turn runs
+    expect(JSON.stringify(watcher.view)).not.toContain(JSON.stringify(giver.view.word));
+    const inHand = giver.view.word;
+    hub.dispatch({ type: "TICK", seconds: 999 });
+    await flush();
+    expect(watcher.view.phase).toBe("ready");
+    expect(watcher.view.lastTurn.words).toEqual([first]);
+    expect(watcher.view.lastTurn.words).not.toContain(inHand); // the leftover card stays secret
+    expect(watcher.view.word).toBeNull();
   });
 
   it("attributes words to the contributor and reports it in the lobby", async () => {

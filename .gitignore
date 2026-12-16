@@ -7,3 +7,8 @@ dist-ssr
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# TLC model checker downloads + state files
+specs/.tlc/
+specs/*_TTrace_*
+specs/states/

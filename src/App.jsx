@@ -1,10 +1,14 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback } from "react";
 import {
-  ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, TURN_SECONDS, WORDS_PER_PLAYER, sampleDeck, deckTopUp,
+  ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, WORDS_PER_PLAYER, TURN_CHOICES, ROUND_CHOICES, optionsOf, sampleDeck, deckTopUp,
   uid, initial, viewFor, createHostHub, peerOptions,
 } from "./engine.js";
+import { play, unlockAudio, isMuted, setMuted, keepAwake } from "./sfx.js";
 import { LANGS, detectLang, saveLang, makeT, randomTeamName } from "./i18n.js";
-import { RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon } from "./pixel.jsx";
+import {
+  RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon,
+  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
+} from "./pixel.jsx";
 import { CSS } from "./styles.js";
 
 /* ---------------------------- language ---------------------------- *
@@ -57,7 +61,7 @@ function LangSwitcher() {
  * per-device cue (set by the host/client subtree from the player's own
  * team) and resets to the brand when you're not in a group.
  * ------------------------------------------------------------------ */
-const BRAND_ACCENT = "#3B6EA5";
+const BRAND_ACCENT = PALETTE[0];
 const AccentCtx = createContext(null);
 function AccentProvider({ children }) {
   const [accent, setAccentState] = useState(BRAND_ACCENT);
@@ -169,6 +173,18 @@ export default function App() {
     </LangProvider>
   );
 }
+// Sound on/off - a per-device preference, remembered like the language.
+function SoundToggle() {
+  const t = useT();
+  const [off, setOff] = useState(isMuted);
+  const flip = () => { const next = !off; setMuted(next); setOff(next); if (!next) { unlockAudio(); play("correct"); } };
+  const label = off ? t("common.soundOff") : t("common.soundOn");
+  return (
+    <button type="button" className={`fb-lang fb-sound ${off ? "" : "on"}`} aria-pressed={!off} title={label} aria-label={label} onClick={flip}>
+      {off ? <SoundOffIcon /> : <SoundOnIcon />}
+    </button>
+  );
+}
 function AppInner() {
   const t = useT();
   const { accent } = useAccent();
@@ -180,13 +196,28 @@ function AppInner() {
     if (r) ssSet(PK.role, r); else ssDel(PK.role, PK.host, PK.client); // leaving wipes the saved game
     setRoleState(r);
   }, []);
+  // The brand doubles as "home" - but leaving a room throws the game away
+  // (for everyone, if you're the host), so never do it on a stray tap.
+  const goHome = () => {
+    const inRoom = role === "host" ? !!ssGet(PK.host)?.open : !!ssGet(PK.client);
+    if (inRoom && !window.confirm(t(role === "host" ? "common.leaveHost" : "common.leaveClient"))) return;
+    setRole(null);
+  };
+  // Browsers only start audio after a gesture: unlock on the first tap.
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock); window.addEventListener("keydown", unlock);
+    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  }, []);
+  // Keep the screen on for as long as we're in a room.
+  useEffect(() => (role ? keepAwake() : undefined), [role]);
   return (
     <div className="fb-root" style={{ "--accent": accent }}>
       <style>{CSS}</style>
       <div className="fb-shell">
-        <div className="fb-topbar">
-          {role && <button type="button" className="fb-brand" onClick={() => setRole(null)} title={t("common.home")} aria-label={t("common.home")}>MURRAY'S GAME</button>}
-          <LangSwitcher />
+        <div className={`fb-topbar ${role ? "inroom" : ""}`}>
+          {role && <button type="button" className="fb-brand" onClick={goHome} title={t("common.home")} aria-label={t("common.home")}>MURRAY'S GAME</button>}
+          <div className="fb-tools"><LangSwitcher /><SoundToggle /></div>
         </div>
         {!role && <Landing onPick={setRole} />}
         {role === "host" && <HostApp onExit={() => setRole(null)} />}
@@ -197,35 +228,61 @@ function AppInner() {
 }
 function Landing({ onPick }) {
   const t = useT();
+  const how = t("landing.how") || [];
   return (
-    <div className="fb-stack">
+    <div className="fb-stack fb-landing">
       <div className="fb-hero">
         <div className="fb-sliprow" aria-hidden="true">{(t("landing.slips") || []).map((w, i) => <span key={i}>{w}</span>)}</div>
         <h1 className="fb-herobrand">MURRAY'S GAME</h1>
         <div className="fb-herotag">{t("landing.heroTag")}</div>
         <div className="fb-herosub">{t("landing.heroSub")}</div>
       </div>
-    <div className="fb-card fb-stack fb-center">
-      <p className="fb-muted">{t("landing.lead")} <b>Fishbowl</b>, <b>Celebrity</b>, <b>Salad Bowl</b>, <b>Monikers</b> {t("landing.or")} <b>{t("landing.hatGame")}</b>. {t("landing.tail")}</p>
-      <div className="fb-roundlist">
-        <div className="fb-roundlisttop">{t("landing.harder")}</div>
+      <div className="fb-cta">
+        <button className="fb-btn fb-big" onClick={() => onPick("host")}>{t("landing.openRoom")}</button>
+        <button className="fb-btn fb-big fb-ghost" onClick={() => onPick("client")}>{t("landing.joinRoom")}</button>
+        <p className="fb-tiny fb-free">{t("landing.free")}</p>
+      </div>
+      <div className="fb-card fb-stack">
+        <h2 className="fb-h2">{t("landing.howTitle")}</h2>
+        <ol className="fb-how">
+          {how.map((st, i) => (
+            <li key={i}><span className="fb-hown">{i + 1}</span><div><b>{st.h}</b><p>{st.p}</p></div></li>
+          ))}
+        </ol>
+      </div>
+      <div className="fb-card fb-stack">
+        <h2 className="fb-h2">{t("landing.roundsTitle")}</h2>
+        <p className="fb-muted fb-harder">{t("landing.harder")}</p>
         <ol className="fb-rounds">
           {ROUNDS.map((r) => (
             <li key={r.n} style={{ "--tc": r.accent }}>
-              <span className="fb-rname"><RoundIcon n={r.n} /> {t(`round.${r.n}.name`)}</span>
-              <span className="fb-rgloss">{t(`round.${r.n}.gloss`)}</span>
+              <span className="fb-rbadge"><RoundIcon n={r.n} /></span>
+              <div><span className="fb-rname">{t(`round.${r.n}.name`)}</span><span className="fb-rgloss">{t(`round.${r.n}.gloss`)}</span></div>
             </li>
           ))}
         </ol>
       </div>
-      <button className="fb-btn" onClick={() => onPick("host")}>{t("landing.openRoom")}</button>
-      <button className="fb-btn fb-ghost" onClick={() => onPick("client")}>{t("landing.joinRoom")}</button>
-      <div className="fb-murray">
-        <span className="fb-murraypic"><MurrayPix size={58} /></span>
-        <p className="fb-tiny">{t("landing.named")}</p>
+      <div className="fb-card fb-stack">
+        <p className="fb-muted">{t("landing.lead")} <b>Fishbowl</b>, <b>Celebrity</b>, <b>Salad Bowl</b>, <b>Monikers</b> {t("landing.or")} <b>{t("landing.hatGame")}</b>. {t("landing.tail")}</p>
+        <div className="fb-murray">
+          <span className="fb-murraypic"><MurrayPix size={58} /></span>
+          <p className="fb-tiny">{t("landing.named")}</p>
+        </div>
       </div>
+      <a className="fb-foot" href="https://github.com/mmichelli/Murrays-game" target="_blank" rel="noreferrer">{t("landing.source")}</a>
     </div>
-    </div>
+  );
+}
+// A button for things you can't take back: the first tap arms it ("Sure?"),
+// a second tap within a few seconds does it.
+function ConfirmButton({ onConfirm, children, className }) {
+  const t = useT();
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const id = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(id); }, [armed]);
+  return (
+    <button className={`${className || ""} ${armed ? "armed" : ""}`} onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>
+      {armed ? t("host.sure") : children}
+    </button>
   );
 }
 
@@ -237,16 +294,18 @@ function HostApp({ onExit }) {
   const saved = useRef(ssGet(PK.host)).current;
   const hostId = useRef(saved?.hostId || uid()).current;
   const roomCode = useRef(saved?.roomCode || makeRoomCode()).current;
-  const [state, setState] = useState(saved?.state || initial);
   // Latest language, read by the hub when a phone asks for a new group so the
   // name it coins matches the host's chosen language.
   const langRef = useRef(lang); langRef.current = lang;
   const hubRef = useRef(null);
   if (!hubRef.current) hubRef.current = createHostHub({
-    onState: setState, initialState: saved?.state || initial,
+    onState: (st) => setState(st), initialState: saved?.state || initial,
     nextTeamName: (taken) => randomTeamName(langRef.current, taken),
   });
   const hub = hubRef.current;
+  // Start from the hub's own state: on a reload it has already marked every
+  // remote seat offline until its phone dials back in.
+  const [state, setState] = useState(() => hub.getState());
   const dispatch = useCallback((a) => hub.dispatch(a), [hub]);
   // Add a group under a fun, themed name, avoiding the ones already in play.
   const addTeam = useCallback(() => dispatch({ type: "ADD_TEAM", name: randomTeamName(langRef.current, hub.getState().teams.map((tm) => tm.name)) }), [dispatch, hub]);
@@ -377,25 +436,20 @@ function HostApp({ onExit }) {
       : (
         <div className="fb-card fb-stack">
           <h1 className="fb-h1">{t("host.hosting")}</h1>
-          <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} /></label>
+          <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} autoFocus onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && openRoom()} maxLength={20} /></label>
           <button className="fb-btn" disabled={!name.trim()} onClick={openRoom}>{t("host.createRoom")}</button>
           <p className="fb-hostnote"><AlertIcon className="fb-ico-l" />{t("host.keepOpen")}</p>
         </div>
       );
   }
   return (<>
-    <GameView view={view} onIntent={(action) => dispatch({ type: action, fromId: hostId })} />
+    <GameView view={view} onIntent={(action) => dispatch({ type: action, fromId: hostId })} onHost={(type) => dispatch({ type })} />
     {state.phase !== "endgame" && (
       <div className="fb-hostbar">
         <span>{t("host.host")}</span>
-        <button onClick={() => dispatch({ type: "FORCE_NEXT" })}>{t("host.forceNext")}</button>
-        <button onClick={() => dispatch({ type: "END_GAME" })}>{t("host.endGame")}</button>
-      </div>
-    )}
-    {state.phase === "endgame" && (
-      <div className="fb-hostbar">
-        <span>{t("host.host")}</span>
-        <button onClick={() => dispatch({ type: "PLAY_AGAIN" })}>{t("host.playAgain")}</button>
+        <ConfirmButton onConfirm={() => dispatch({ type: "FORCE_NEXT" })}>{t("host.forceNext")}</ConfirmButton>
+        <ConfirmButton onConfirm={() => dispatch({ type: "END_GAME" })}>{t("host.endGame")}</ConfirmButton>
       </div>
     )}
   </>);
@@ -410,12 +464,16 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
   // Gate on connected players only, so a phone that's briefly offline (kept in
   // the room for continuity) doesn't block the start or count as "joined".
   const here = state.players.filter((p) => p.connected !== false);
-  const teamsReady = state.teams.filter((t) => here.some((p) => p.teamId === t.id)).length >= 2;
-  const placed = here.every((p) => p.teamId);
+  const options = optionsOf(state);
+  // Pass-and-play needs no other phones and no rosters - just two groups.
+  const solo = options.onePhone;
+  const teamsReady = solo ? state.teams.length >= 2 : state.teams.filter((t) => here.some((p) => p.teamId === t.id)).length >= 2;
+  const placed = solo || here.every((p) => p.teamId);
   const bowlReady = state.bowl.length >= MIN_WORDS;
   const clients = here.filter((p) => !p.isHost).length;
-  const connected = clients >= 1;
+  const connected = solo || clients >= 1;
   const canStart = teamsReady && placed && bowlReady && connected;
+  const setOpt = (o) => dispatch({ type: "SET_OPTIONS", options: o });
   const steps = [
     { label: t("steps.invite"), done: connected },
     { label: t("steps.groups"), done: teamsReady && placed },
@@ -457,6 +515,7 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
             onAddTeam={addTeam}
             canAddTeam={teams.length < MAX_TEAMS}
             onRemoveTeam={(id) => dispatch({ type: "REMOVE_TEAM", id })}
+            onShuffle={state.players.length >= 3 ? () => dispatch({ type: "SHUFFLE_TEAMS" }) : null}
           />
           <button className="fb-btn fb-ghost" onClick={() => setTab(2)}>{t("lobby.nextBowl")}<ChevronIcon className="fb-ico-r" /></button>
         </div>
@@ -474,15 +533,51 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
         </div>
       )}
 
-      <button className="fb-btn fb-big" disabled={!canStart} onClick={() => dispatch({ type: "START_GAME" })}>
+      <div className="fb-card fb-stack fb-options">
+        <h2 className="fb-h2">{t("options.title")}</h2>
+        <Segmented label={t("options.turn")} value={options.turnSeconds} onChange={(v) => setOpt({ turnSeconds: v })}
+          choices={TURN_CHOICES.map((n) => [n, t("options.secs", { n })])} />
+        <Segmented label={t("options.rounds")} value={options.rounds} onChange={(v) => setOpt({ rounds: v })}
+          choices={ROUND_CHOICES.map((n) => [n, t(`options.rounds${n}`)])} />
+        <Segmented label={t("options.skips")} value={options.skips} onChange={(v) => setOpt({ skips: v })}
+          choices={[[false, t("options.skipsOff")], [true, t("options.skipsOn")]]} />
+        <Segmented label={t("options.phones")} value={options.onePhone} onChange={(v) => setOpt({ onePhone: v })}
+          choices={[[false, t("options.ownPhones")], [true, t("options.onePhone")]]} />
+        {solo && <p className="fb-hostnote"><PhoneIcon className="fb-ico-l" />{t("options.onePhoneHint")}</p>}
+      </div>
+
+      <button className="fb-btn fb-big fb-start" disabled={!canStart} onClick={() => { play("start"); dispatch({ type: "START_GAME" }); }}>
         {canStart ? t("lobby.start")
           : !connected ? t("lobby.waitPlayers")
           : !bowlReady ? t("lobby.addMore", { n: MIN_WORDS - state.bowl.length })
           : !placed ? t("lobby.needGroup")
-          : t("lobby.needTwo")}
+          : solo ? t("lobby.needTwoGroups") : t("lobby.needTwo")}
       </button>
     </div>
   );
+}
+
+// A labelled row of mutually exclusive choices (the house-rule switches).
+function Segmented({ label, value, choices, onChange }) {
+  return (
+    <div className="fb-seg" role="group" aria-label={label}>
+      <span className="fb-seglabel">{label}</span>
+      <div className="fb-segopts">
+        {choices.map(([v, text]) => (
+          <button key={String(v)} type="button" className={`fb-segbtn ${v === value ? "on" : ""}`} aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+// The house rules in one line, for phones that can't change them.
+function RulesLine({ options }) {
+  const t = useT();
+  if (!options) return null;
+  const bits = [t("options.summary", { secs: options.turnSeconds, rounds: options.rounds })];
+  if (options.skips) bits.push(t("options.withSkips"));
+  if (options.onePhone) bits.push(t("options.onePhoneShort"));
+  return <p className="fb-rulesline">{bits.join(" · ")}</p>;
 }
 
 /* ============================= CLIENT ============================= *
@@ -550,7 +645,9 @@ function ClientApp({ onExit, initialRoom }) {
       // Re-send a group choice made while we were offline so the host catches up.
       if (pendingTeamRef.current !== undefined) conn.send(JSON.stringify({ t: "setTeam", teamId: pendingTeamRef.current }));
     });
-    conn.on("data", (d) => { try { const m = JSON.parse(d); if (m.t === "lobby") setLobby(m.lobby); else if (m.t === "view") setView(m.view); } catch {} });
+    // A lobby snapshot means we're (back) in the lobby - e.g. the host chose
+    // "new game, new words" - so drop any in-game view we were showing.
+    conn.on("data", (d) => { try { const m = JSON.parse(d); if (m.t === "lobby") { setLobby(m.lobby); setView(null); } else if (m.t === "view") setView(m.view); } catch {} });
     // These only matter while `conn` is still our live connection - once we've
     // moved on (connRef nulled / replaced), a late event must not retry again.
     conn.on("close", () => { clearTimeout(dialTimeout); if (aliveRef.current && connRef.current === conn) scheduleRetry(); });
@@ -679,8 +776,10 @@ function ClientApp({ onExit, initialRoom }) {
       <h1 className="fb-h1">{t("client.joinRoom")}</h1>
       {step === "form" && (<>
         {initialRoom && <p className="fb-muted"><Tr value={t("client.joiningRoom", { code: initialRoom })} boldClass="fb-code" /></p>}
-        <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} autoFocus /></label>
-        {!initialRoom && <label className="fb-label">{t("client.roomCode")}<input className="fb-input" value={code} onChange={(e) => setCode(e.target.value)} maxLength={12} placeholder="e.g. kx7m2p" /></label>}
+        <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && join()} maxLength={20} autoFocus /></label>
+        {!initialRoom && <label className="fb-label">{t("client.roomCode")}<input className="fb-input mono fb-codefield" value={code} onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && join()} maxLength={12} placeholder="kx7m2p" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></label>}
         <button className="fb-btn" disabled={!name.trim() || !code.trim()} onClick={join}>{t("client.join")}</button>
         {status && <p className="fb-err">{status}</p>}
       </>)}
@@ -701,7 +800,11 @@ function ClientApp({ onExit, initialRoom }) {
         <WordAdder onAdd={(ws) => send({ t: "words", words: ws })}
           onRemove={(w) => send({ t: "removeWord", word: w })}
           words={lobby.yourWords || []} count={myWords} target={target} />
-        <p className="fb-tiny">{myTeam ? t("client.waitHost") : t("client.joinGroupReady")}</p>
+        <div className="fb-lobbyfoot">
+          <p className="fb-wordtotal"><b>{lobby.bowlCount}</b> {t("lobby.total")}</p>
+          <RulesLine options={lobby.options} />
+          <p className="fb-tiny">{myTeam ? t("client.waitHost") : t("client.joinGroupReady")}</p>
+        </div>
       </>)}
     </div>
   );
@@ -738,17 +841,40 @@ function ConnSteps({ stage }) {
 // over the wire, so when the giver taps CORRECT we flip to the next buffered
 // word immediately and reconcile when the host's authoritative view lands.
 // The host itself dispatches synchronously, so it shows the real word as-is.
-function GameView({ view, onIntent, optimistic = false }) {
-  const accent = view.phase === "endgame" ? "#3B6EA5" : view.round?.accent || "#3B6EA5";
+function GameView({ view, onIntent, onHost, optimistic = false }) {
+  const accent = view.phase === "endgame" ? BRAND_ACCENT : view.round?.accent || BRAND_ACCENT;
+  useGameSfx(view);
   return (
     <div style={{ "--accent": accent }}>
       {view.phase === "ready" && <Ready v={view} onIntent={onIntent} />}
       {view.phase === "play" && <Play v={view} onIntent={onIntent} optimistic={optimistic} />}
       {view.phase === "transition" && <Transition v={view} onIntent={onIntent} />}
-      {view.phase === "endgame" && <Endgame v={view} />}
-      {(view.phase === "ready" || view.phase === "play") && view.round && <RoundProgress n={view.round.n} />}
+      {view.phase === "endgame" && <Endgame v={view} onHost={onHost} />}
+      {(view.phase === "ready" || view.phase === "play") && view.round && <RoundProgress n={view.round.n} of={view.rounds} />}
     </div>
   );
+}
+// Sound + haptics, driven purely by how the view changes. The clock sounds
+// (ticks, buzzer) and the tap feedback only play on the phone that is giving
+// clues - one buzzer in the room, not eight slightly out of sync - while the
+// round and win fanfares play for everyone.
+function useGameSfx(view) {
+  const prev = useRef(null);
+  useEffect(() => {
+    const was = prev.current; prev.current = view;
+    if (!was) return;
+    const mine = was.isActive || view.isActive;
+    if (view.phase === "play" && was.phase === "play" && view.turnNumber === was.turnNumber && mine) {
+      if (view.turnCount > was.turnCount) play("correct");
+      else if (view.turnCount < was.turnCount) play("undo");
+      else if (view.word && was.word && view.word !== was.word) play("skip");
+      if (view.timeLeft !== was.timeLeft && view.timeLeft <= 5 && view.timeLeft > 0) play("tick");
+    }
+    if (was.phase === "ready" && view.phase === "play" && view.isActive) play("start");
+    if (was.phase === "play" && view.phase === "ready" && was.isActive && was.timeLeft <= 2) play("buzzer");
+    if (was.phase === "play" && view.phase === "transition") play("round");
+    if (was.phase !== "endgame" && view.phase === "endgame") play("win");
+  }, [view]);
 }
 
 // Optimistic word buffer for the active clue-giver. The host streams the
@@ -783,9 +909,9 @@ function useGiverWord(view, optimistic) {
 // A bold, themed round-progress strip shown under the card: one dot per
 // round in that round's own colour - filled for done + current, hollow for
 // the rounds still ahead, with the current round enlarged.
-const RoundProgress = ({ n }) => (
-  <div className="fb-progress" role="img" aria-label={`Round ${n} of 5`}>
-    {ROUNDS.map((r) => (
+const RoundProgress = ({ n, of = ROUNDS.length }) => (
+  <div className="fb-progress" role="img" aria-label={`${n} / ${of}`}>
+    {ROUNDS.slice(0, of).map((r) => (
       <span key={r.n} className={`fb-progdot ${r.n < n ? "done" : r.n === n ? "now" : ""}`} style={{ "--dc": r.accent }} />
     ))}
   </div>
@@ -802,6 +928,21 @@ const Rules = ({ r, tight }) => {
     </div>
   );
 };
+// What the last turn scored - shown to everyone between turns. Only words
+// that were already guessed out loud are in here.
+function Recap({ v }) {
+  const tr = useT();
+  const lt = v.lastTurn;
+  if (!lt) return null;
+  const team = v.teams.find((t) => t.id === lt.teamId);
+  const name = lt.giverName && !v.onePhone ? lt.giverName : team?.name || "";
+  return (
+    <div className="fb-recap" style={{ "--tc": team?.color }}>
+      <div className="fb-recaphead"><AlarmIcon /> {lt.words.length ? tr("ready.recap", { name, n: lt.words.length }) : tr("ready.recapNone", { name })}</div>
+      {lt.words.length > 0 && <div className="fb-recapwords">{lt.words.map((w, i) => <span key={i}>{w}</span>)}</div>}
+    </div>
+  );
+}
 function Ready({ v, onIntent }) {
   const tr = useT();
   const r = v.round;
@@ -809,15 +950,16 @@ function Ready({ v, onIntent }) {
   const mineUp = !!v.myTeamId && v.myTeamId === v.teamUpId;
   return (
     <div className="fb-card fb-stack fb-center" style={{ "--tc": v.teamUpColor }}>
-      {v.turnNumber > 1 && <div className="fb-flash"><AlarmIcon /> {tr("ready.timesUp")}</div>}
       <RoundLine r={r} />
-      <div className="fb-uplabel">{mineUp ? tr("ready.yourTurn") : tr("ready.nowUp")}</div>
+      <Recap v={v} />
+      <div className="fb-uplabel">{v.passed ? tr("ready.passTo") : mineUp ? tr("ready.yourTurn") : tr("ready.nowUp")}</div>
       <FitText className="fb-h1 fb-xl" style={{ color: v.teamUpColor }} text={v.teamUpName} min={20} />
       {v.canClaim ? (<>
+        {v.suggested && <p className="fb-suggest">{v.suggested.id === v.myId ? tr("ready.suggestedYou") : tr("ready.suggested", { name: v.suggested.name })}</p>}
         {tr(`round.${r.n}.setup`) && <p className="fb-muted">{tr(`round.${r.n}.setup`)}</p>}
         {v.inherited && <p className="fb-inherit">{tr("ready.inherit")}</p>}
         <Rules r={r} />
-        <button className="fb-btn fb-big" onClick={() => onIntent("CLAIM_AND_BEGIN")}>{tr("ready.illGive", { n: TURN_SECONDS })}</button>
+        <button className="fb-btn fb-big fb-go" onClick={() => onIntent("CLAIM_AND_BEGIN")}><PlayIcon className="fb-ico-l" />{tr("ready.illGive", { n: v.turnSeconds })}</button>
       </>) : mineUp ? (
         <p className="fb-muted">{tr("ready.someone")}</p>
       ) : !myTeam ? (
@@ -830,14 +972,14 @@ function Ready({ v, onIntent }) {
 // A Time Timer-style disc: a colored wedge that depletes smoothly around a
 // clock face, seconds called out big in the middle. Zones shift green →
 // amber → red as the clock winds down; the last 10s give it a heartbeat.
-function VisualTimer({ timeLeft, total }) {
+function VisualTimer({ timeLeft, total, compact }) {
   const t = useT();
   const frac = Math.max(0, Math.min(1, timeLeft / total));
   const zone = timeLeft <= 10 ? "red" : timeLeft <= 20 ? "yellow" : "green";
   const low = timeLeft <= 10 && timeLeft > 0;
   return (
     <div
-      className={`fb-vtimer ${zone} ${low ? "pulse" : ""}`}
+      className={`fb-vtimer ${zone} ${low ? "pulse" : ""} ${compact ? "compact" : ""}`}
       role="timer"
       aria-label={t("timer.secsLeft", { n: timeLeft })}
     >
@@ -925,16 +1067,24 @@ function Play({ v, onIntent, optimistic }) {
   const onCorrect = () => { onIntent("CORRECT"); if (optimistic && canBuffer) bump(); };
   return (
     <div className="fb-card fb-stack">
-      <RoundLine r={r} />
-      <VisualTimer timeLeft={v.timeLeft} total={TURN_SECONDS} />
+      <div className="fb-playhead">
+        <RoundLine r={r} />
+        <span className="fb-turncount" key={v.turnCount} style={{ "--tc": v.teamUpColor }}><b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
+      </div>
+      <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} compact={v.isActive} />
       {v.isActive ? (<>
         <WordSlip word={shown} onClick={onCorrect} />
         <Rules r={r} tight />
-        <button className="fb-btn fb-correct" onClick={onCorrect}>{tr("play.correct")} <span>{tr("play.spacebar")}</span></button>
-        <p className="fb-noskip">{tr("play.noSkip")}</p>
+        <button className="fb-btn fb-correct" onClick={onCorrect}>{tr("play.correct")}</button>
+        <div className="fb-row fb-turnbtns">
+          <button className="fb-btn fb-ghost fb-small" disabled={!v.canUndo} onClick={() => onIntent("UNDO")}><UndoIcon className="fb-ico-l" />{tr("play.undo")}</button>
+          {v.skips && <button className="fb-btn fb-ghost fb-small" disabled={!v.canSkip} onClick={() => onIntent("SKIP")}>{tr("play.skip")}<SkipIcon className="fb-ico-r" /></button>}
+        </div>
+        <p className="fb-noskip">{v.skips ? tr("play.tapCard") : tr("play.noSkip")}</p>
       </>) : (
         <div className="fb-watch">
-          <p>{v.activeName} {tr("play.givingFor")} <b style={{ color: v.teamUpColor }}>{v.teamUpName}</b>.</p>
+          {v.onePhone ? <p><b style={{ color: v.teamUpColor }}>{v.teamUpName}</b></p>
+            : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b style={{ color: v.teamUpColor }}>{v.teamUpName}</b>.</p>}
           {v.myTeamId === v.teamUpId && <p className="fb-tiny">{tr("play.guessOut")}</p>}
         </div>
       )}
@@ -951,51 +1101,93 @@ function Transition({ v, onIntent }) {
         <div className="fb-flash big">{tr("trans.roundOver")}</div>
         <p className="fb-paused">{tr("trans.pausedLead")} <b>{v.timeLeft}s</b> {tr("trans.pausedLeft")}</p>
         <div className="fb-nextsetup"><span className="fb-nextsetuphead"><RoundIcon n={r.n} /> <Tr value={tr("trans.roundIs", { n: r.n, name: tr(`round.${r.n}.name`).toUpperCase() })} /></span>{tr(`round.${r.n}.setup`) && <span>{tr(`round.${r.n}.setup`)}</span>}</div>
-        <RoundProgress n={r.n} />
+        <RoundProgress n={r.n} of={v.rounds} />
         <Rules r={r} />
+        <Standings v={v} />
         {v.canResume ? <button className="fb-btn fb-big" onClick={() => onIntent("RESUME")}>{tr("trans.resume")}<PlayIcon className="fb-ico-r" /></button>
           : <p className="fb-muted">{tr("trans.waitResume", { name: v.activeName })}</p>}
       </div>
     </div>
   );
 }
-function Endgame({ v }) {
-  const tr = useT();
-  const total = (id) => v.scores[id].reduce((a, b) => a + b, 0);
-  const ranked = [...v.teams].sort((a, b) => total(b.id) - total(a.id));
-  const top = total(ranked[0].id), winners = ranked.filter((t) => total(t.id) === top);
+// Paper confetti in the team colours. Pure CSS, laid out once per mount.
+function Confetti() {
+  const bits = useMemo(() => Array.from({ length: 44 }, (_, i) => ({
+    left: Math.random() * 100, delay: Math.random() * 1.6, dur: 2.6 + Math.random() * 2.2,
+    color: PALETTE[i % PALETTE.length], rot: Math.random() * 360, w: 7 + Math.random() * 7,
+  })), []);
   return (
-    <div className="fb-card fb-stack">
-      <FitText className="fb-h1 fb-xl" style={{ color: winners[0].color }} text={winners.length > 1 ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} min={20} />
-      {ranked.map((t, i) => (
-        <div className="fb-rankrow" key={t.id} style={{ "--tc": t.color }}>
-          <span className="fb-rank">{i + 1}</span><span className="fb-dot" />
-          <span className="fb-rankname">{t.name}</span><span className="fb-ranktotal">{total(t.id)}</span>
-        </div>
-      ))}
-      <details className="fb-details"><summary>{tr("end.roundByRound")}</summary>
-        <div className="fb-scroll"><table className="fb-table">
-          <thead><tr><th>{tr("end.team")}</th>{ROUNDS.map((r) => <th key={r.n}><span className="fb-th2"><RoundIcon n={r.n} className="fb-pixicon-th" /></span></th>)}</tr></thead>
-          <tbody>{ranked.map((t) => <tr key={t.id}><td style={{ color: t.color }}>{t.name}</td>{v.scores[t.id].map((s, i) => <td key={i}>{s}</td>)}</tr>)}</tbody>
-        </table></div>
-      </details>
+    <div className="fb-confetti" aria-hidden="true">
+      {bits.map((b, i) => <i key={i} style={{ left: `${b.left}%`, width: b.w, height: b.w * 1.6, background: b.color, animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`, "--rot": `${b.rot}deg` }} />)}
     </div>
   );
 }
-// The score box also marks which team is yours (a coloured "you" chip),
-// so there's no need for a separate "you're on" badge.
+function Endgame({ v, onHost }) {
+  const tr = useT();
+  const total = (id) => (v.scores[id] || []).reduce((a, b) => a + b, 0);
+  const ranked = [...v.teams].sort((a, b) => total(b.id) - total(a.id));
+  const top = total(ranked[0].id), winners = ranked.filter((t) => total(t.id) === top);
+  const rounds = ROUNDS.slice(0, v.rounds);
+  const [shared, setShared] = useState(false);
+  const share = async () => {
+    const text = tr("end.shareText", { lines: ranked.map((t, i) => `${i + 1}. ${t.name} - ${total(t.id)}`).join("\n") });
+    try {
+      if (navigator.share) await navigator.share({ title: "Murray's Game", text });
+      else { await navigator.clipboard.writeText(text); setShared(true); setTimeout(() => setShared(false), 1600); }
+    } catch {}
+  };
+  return (
+    <div className="fb-card fb-stack fb-end">
+      <Confetti />
+      <div className="fb-endhead" style={{ "--tc": winners[0].color }}>
+        <span className="fb-trophy"><TrophyIcon /></span>
+        <div className="fb-uplabel">{tr("end.gameOver")}</div>
+        <FitText className="fb-h1 fb-xl" style={{ color: winners[0].color }} text={winners.length > 1 ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} min={20} />
+      </div>
+      {ranked.map((t, i) => (
+        <div className={`fb-rankrow ${total(t.id) === top ? "top" : ""}`} key={t.id} style={{ "--tc": t.color, "--w": `${top ? Math.round((total(t.id) / top) * 100) : 0}%` }}>
+          <span className="fb-rank">{i + 1}</span>
+          <span className="fb-rankname">{t.name}{t.id === v.myTeamId && <span className="fb-youtag" style={{ background: t.color }}>{tr("common.you")}</span>}</span>
+          <span className="fb-ranktotal">{total(t.id)}</span>
+        </div>
+      ))}
+      {v.mvp && (
+        <div className="fb-mvp" style={{ "--tc": v.teams.find((t) => t.id === v.mvp.teamId)?.color }}>
+          <span className="fb-h2">{tr("end.mvp")}</span>
+          <b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b>
+        </div>
+      )}
+      <div className="fb-scroll"><table className="fb-table">
+        <thead><tr><th>{tr("end.team")}</th>{rounds.map((r) => <th key={r.n} title={tr(`round.${r.n}.name`)}><span className="fb-th2"><RoundIcon n={r.n} className="fb-pixicon-th" /></span></th>)}<th>{tr("end.total")}</th></tr></thead>
+        <tbody>{ranked.map((t) => <tr key={t.id}><td style={{ color: t.color }}>{t.name}</td>{rounds.map((r) => <td key={r.n}>{(v.scores[t.id] || [])[r.n - 1] ?? 0}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
+      </table></div>
+      {onHost ? (<>
+        <button className="fb-btn fb-big" onClick={() => onHost("PLAY_AGAIN")}><RepeatIcon className="fb-ico-l" />{tr("end.again")}</button>
+        <button className="fb-btn fb-ghost" onClick={() => onHost("NEW_GAME")}>{tr("end.newWords")}</button>
+      </>) : <p className="fb-tiny fb-centertext">{tr("end.waitHost")}</p>}
+      <button className="fb-btn fb-ghost" onClick={share}>{shared ? <>{tr("end.shared")}<CheckIcon className="fb-ico-r" /></> : <><ShareIcon className="fb-ico-l" />{tr("end.share")}</>}</button>
+    </div>
+  );
+}
+// The scoreboard: one row per team with a bar that grows with its score. The
+// team that's up is flagged, yours carries a "you" chip, and the bowl count
+// shows how close the round is to turning over.
 function Standings({ v }) {
-  const total = (id) => v.scores[id].reduce((a, b) => a + b, 0);
+  const tr = useT();
+  const total = (id) => (v.scores[id] || []).reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...v.teams.map((t) => total(t.id)));
   return (
     <div className="fb-standings">
       {v.teams.map((t) => {
-        const mine = t.id === v.myTeamId;
+        const mine = t.id === v.myTeamId && !v.passed, up = t.id === v.teamUpId && v.phase !== "endgame";
         return (
-          <span key={t.id} className={`fb-stand ${mine ? "mine" : ""}`} style={{ color: t.color }}>
-            {t.name} <b>{total(t.id)}</b>{mine && <span className="fb-youtag" style={{ background: t.color }}>you</span>}
-          </span>
+          <div key={t.id} className={`fb-stand ${up ? "up" : ""}`} style={{ "--tc": t.color, "--w": `${Math.round((total(t.id) / max) * 100)}%` }}>
+            <span className="fb-standname">{t.name}{mine && <span className="fb-youtag" style={{ background: t.color }}>{tr("common.you")}</span>}</span>
+            <b key={total(t.id)}>{total(t.id)}</b>
+          </div>
         );
       })}
+      {v.phase !== "transition" && <p className="fb-bowlleft">{tr("ready.left", { n: v.cardsLeft })}</p>}
     </div>
   );
 }
@@ -1003,7 +1195,7 @@ function Standings({ v }) {
 /* --------------------------- small parts -------------------------- */
 // Shared by host + clients: every group with a live count, who's in it,
 // an editable name, and a tap-to-join button. Host also gets a remove (×).
-function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam }) {
+function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam, onShuffle }) {
   const tr = useT();
   const members = (tid) => roster.filter((p) => p.teamId === tid);
   const unplaced = roster.filter((p) => !p.teamId);
@@ -1045,7 +1237,10 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
           ))}
         </div>
       )}
-      {canAddTeam && <button className="fb-btn fb-ghost" onClick={onAddTeam}><PlusIcon className="fb-ico-l" />{tr("group.addGroup")}</button>}
+      <div className="fb-row fb-groupbtns">
+        {canAddTeam && <button className="fb-btn fb-ghost" onClick={onAddTeam}><PlusIcon className="fb-ico-l" />{tr("group.addGroup")}</button>}
+        {onShuffle && <button className="fb-btn fb-ghost" onClick={onShuffle}><ShuffleIcon className="fb-ico-l" />{tr("lobby.shuffle")}</button>}
+      </div>
     </div>
   );
 }
@@ -1104,7 +1299,7 @@ function Arrivals({ players, myId }) {
             <MurrayPix size={22} seed={p.id} />
             <b>{p.name}</b>
             {p.isHost && <span className="fb-arrtag">{t("host.host")}</span>}
-            {p.id === myId && !p.isHost && <span className="fb-arrtag">you</span>}
+            {p.id === myId && !p.isHost && <span className="fb-arrtag">{t("common.you")}</span>}
           </span>
         ))}
       </div>
@@ -1117,7 +1312,8 @@ function Arrivals({ players, myId }) {
 function WordAdder({ onAdd, onRemove, words = [], count = 0, target = 0 }) {
   const t = useT();
   const [draft, setDraft] = useState("");
-  const add = () => { const w = draft.trim(); if (!w) return; onAdd([w]); setDraft(""); };
+  // Several at once is fine: "braai, hadeda, robot".
+  const add = () => { const ws = draft.split(/[,;\n]+/).map((w) => w.trim().slice(0, 40)).filter(Boolean); if (!ws.length) return; onAdd(ws); setDraft(""); };
   const remaining = target ? Math.max(0, target - count) : 0;
   const done = target > 0 && remaining === 0;
   return (
@@ -1125,7 +1321,7 @@ function WordAdder({ onAdd, onRemove, words = [], count = 0, target = 0 }) {
       <h2 className="fb-h1 fb-yourwords">{t("words.progressLead")}{target > 0 && <span className="fb-yourwordsnum">{count}/{target}</span>}</h2>
       {done && <p className="fb-wordhint done"><CheckIcon className="fb-ico-l" />{t("words.plenty")}</p>}
       <div className="fb-row">
-        <input className="fb-input" value={draft} placeholder={t("words.typeWord")} maxLength={40} autoFocus
+        <input className="fb-input" value={draft} placeholder={t("words.typeWord")} maxLength={120} enterKeyHint="done"
           onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button className="fb-btn fb-add" onClick={add}>{t("common.add")}</button>
       </div>

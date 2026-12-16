@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Murray's Game — a 5-round Fishbowl party game in English & Norwegian, with a South African deck. Plays peer-to-peer in the browser: no backend, no accounts, no install.",
+  "description": "Murray's Game — a 5-round Fishbowl party game in English & Norwegian, with a South African deck. Plays peer-to-peer in the browser or passed around on one phone: no backend, no accounts, no install.",
   "homepage": "https://mmichelli.github.io/Murrays-game/",
   "repository": {
     "type": "git",
@@ -25,7 +25,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "spec": "sh specs/check.sh"
   },
   "dependencies": {
     "peerjs": "^1.5.5",
