@@ -9,7 +9,7 @@ Runs entirely peer-to-peer in the browser - **no backend, no accounts, no instal
 
 ▶ **Play it:** https://mmichelli.github.io/Murrays-game/
 
-**What you'll need:** a group of friends, one phone per player with a modern browser (Chrome, Safari, Edge), and everyone on the same WiFi. No app to download - just open the link.
+**What you'll need:** a group of friends and a phone with a modern browser (Chrome, Safari, Edge). Either everyone joins on their own phone (same WiFi is most reliable), or you switch on **Pass one around** and play the whole game on a single phone. No app to download - just open the link.
 
 One phone **creates the game** (it's the authoritative game engine, timer, and hub) and gets a **shareable link + QR code**. Everyone else just scans or taps the link to join - no codes to copy, and they pop into a live "who's here" roster as they arrive. Then everyone drops words into a shared **wordlist** in parallel (you can delete your own), organises into groups, and plays - the secret word is only ever sent to the device of the player currently giving clues.
 
@@ -26,6 +26,19 @@ The same wordlist cycles through all five rounds - it just gets harder:
 | 3 | 💬 One Word | Exactly one word per card |
 | 4 | ✋ Hands Only | Only your hands show (behind the couch) |
 | 5 | 🤨 Face Only | Only your face shows (over the couch) |
+
+## House rules
+
+The host sets these in the lobby; every phone sees them.
+
+| Rule | Choices |
+|---|---|
+| Turn length | 30 / 45 / **60** / 90 seconds |
+| Rounds | 3 (classic: Describe, Charades, One Word) or **5** (the full Murray) |
+| Skipping | **No skips** or allowed (the card goes to the bottom of the bowl) |
+| Phones | **One each**, or *Pass one around* - the host's phone gives clues for every group, so one device is enough |
+
+In play: the clue-giver can **undo** a mis-tapped CORRECT, everyone sees a live count for the turn, and between turns a **recap** shows what was guessed. The game nudges whoever has given the fewest clues, plays a tick-tick-buzzer on the giver's phone (mutable), keeps the screen awake, and ends on a scoreboard with the best clue-giver, a round-by-round table, and *play again* / *new words* / *share*.
 
 ## How to play
 
@@ -69,7 +82,7 @@ The free relays are best-effort and can be rate-limited. To drop in **your own d
 </script>
 ```
 
-`resolveIce()` picks this up automatically and falls back to the bundled defaults when it's absent.
+`resolveIce()` picks this up automatically and falls back to the bundled defaults when it's absent. Likewise `window.MRYSG_PEER = { host, port, path, secure }` points the handshake at your own PeerJS broker instead of the free public one.
 
 ## Develop
 
@@ -78,6 +91,14 @@ npm install
 npm run dev        # local dev server (also reachable from phones on your WiFi)
 npm test           # run the test suite
 npm run build      # production build
+```
+
+## Formal specs (TLA+)
+
+The turn/bowl state machine and the reconnect protocol are modelled in TLA+ and exhaustively checked with TLC - see [`specs/`](specs/README.md). Writing them found two real bugs (a word lost by "force next turn", and ghost players after a host reload), both fixed and covered by tests.
+
+```bash
+npm run spec       # needs Java 11+
 ```
 
 ## Tests & CI
@@ -92,9 +113,9 @@ Both run automatically in GitHub Actions on every push and pull request ([`.gith
 
 ```bash
 npm test
-# ✓ test/i18n.test.js   (18 tests)
-# ✓ test/engine.test.js (33 tests)
-# ✓ test/p2p.test.js    (12 tests)
+# ✓ test/i18n.test.js   (22 tests)
+# ✓ test/engine.test.js (49 tests)
+# ✓ test/p2p.test.js    (15 tests)
 ```
 
 ## Stack

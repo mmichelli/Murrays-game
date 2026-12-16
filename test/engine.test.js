@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   reducer, initial, viewFor, lobbyFor, encode, decode, shuffle,
   ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, TURN_SECONDS, MURRAY_DECK,
-  WORDS_PER_PLAYER, sampleDeck, deckTopUp, ICE, peerOptions, LOOKAHEAD,
+  WORDS_PER_PLAYER, sampleDeck, deckTopUp, ICE, peerOptions, LOOKAHEAD, DEFAULT_OPTIONS, optionsOf,
 } from "../src/engine.js";
 
 // Drive the reducer through a list of actions from a starting state.
@@ -452,5 +452,191 @@ describe("peer / ICE config", () => {
       delete globalThis.MRYSG_ICE;
     }
     expect(peerOptions().config.iceServers).toBe(ICE); // falls back once cleared
+  });
+});
+
+// Every card is in exactly one place: deck, discard, or the giver's hand.
+// (The invariant TLC checks exhaustively in specs/MurraysGame.tla.)
+const allCards = (s) => [...s.deck, ...s.discard, ...(s.activeCard ? [s.activeCard] : [])].sort();
+const total = (s) => Object.values(s.scores).flat().reduce((a, b) => a + b, 0);
+const claim = (s) => {
+  const up = s.teams[s.activeTeamIdx];
+  const giver = s.players.find((p) => p.teamId === up.id);
+  return { g: reducer(s, { type: "CLAIM_AND_BEGIN", fromId: giver.id }), giver, up };
+};
+
+describe("no card is ever lost", () => {
+  it("FORCE_NEXT keeps the card in hand in play (it used to vanish)", () => {
+    const { s } = startedGame();
+    const { g } = claim(s);
+    expect(g.activeCard).toBeTruthy();
+    const forced = reducer(g, { type: "FORCE_NEXT" });
+    expect(forced.phase).toBe("ready");
+    expect(allCards(forced)).toEqual([...s.bowl].sort());
+    expect(forced.activeCard).toBe(g.activeCard); // the next giver inherits it
+  });
+  it("holds through a random storm of taps, timeouts and host overrides", () => {
+    const pick = (a) => a[(Math.random() * a.length) | 0];
+    for (let game = 0; game < 60; game++) {
+      let { s } = startedGame(["a", "b", "c", "d", "e"]);
+      s = { ...s, options: { ...DEFAULT_OPTIONS, skips: true, rounds: pick([3, 5]) } };
+      const bowl = [...s.bowl].sort();
+      for (let i = 0; i < 300 && s.phase !== "endgame"; i++) {
+        const fromId = pick(["p1", "p2"]);
+        s = reducer(s, pick([
+          { type: "CLAIM_AND_BEGIN", fromId }, { type: "CORRECT", fromId }, { type: "CORRECT", fromId },
+          { type: "UNDO", fromId }, { type: "SKIP", fromId }, { type: "RESUME", fromId },
+          { type: "TICK", seconds: pick([1, 20, 70]) }, { type: "FORCE_NEXT" },
+        ]));
+        expect(allCards(s)).toEqual(bowl);
+        expect(total(s)).toBe((s.currentRound - 1) * bowl.length + s.discard.length);
+        if (s.phase === "play" && s.running) expect(s.activeCard).toBeTruthy();
+      }
+    }
+  });
+});
+
+describe("undo + skip", () => {
+  it("UNDO takes back the last CORRECT of this turn - score, card and stats", () => {
+    const { s } = startedGame();
+    const { g, giver, up } = claim(s);
+    const first = g.activeCard;
+    const scored = reducer(g, { type: "CORRECT", fromId: giver.id });
+    expect(viewFor(scored, giver.id).canUndo).toBe(true);
+    expect(viewFor(scored, "p-other").canUndo).toBe(false);
+    const undone = reducer(scored, { type: "UNDO", fromId: giver.id });
+    expect(undone.activeCard).toBe(first);
+    expect(undone.deck[0]).toBe(scored.activeCard); // the card in hand went back on top
+    expect(undone.scores[up.id][0]).toBe(0);
+    expect(undone.turnWords).toEqual([]);
+    expect(undone.stats[giver.id].words).toBe(0);
+    expect(reducer(undone, { type: "UNDO", fromId: giver.id })).toBe(undone); // nothing left to undo
+  });
+  it("only the giver can undo, and never a previous turn's or round's card", () => {
+    const { s } = startedGame();
+    const { g, giver } = claim(s);
+    const scored = reducer(g, { type: "CORRECT", fromId: giver.id });
+    expect(reducer(scored, { type: "UNDO", fromId: "someone-else" })).toBe(scored);
+    const nextTurn = claim(reducer(scored, { type: "TICK", seconds: 999 }));
+    expect(reducer(nextTurn.g, { type: "UNDO", fromId: nextTurn.giver.id })).toBe(nextTurn.g);
+    // clear the bowl -> transition; after resuming, the reshuffled round can't be undone
+    let r = g;
+    while (r.phase === "play") r = reducer(r, { type: "CORRECT", fromId: giver.id });
+    expect(r.phase).toBe("transition");
+    r = reducer(r, { type: "RESUME", fromId: giver.id });
+    expect(reducer(r, { type: "UNDO", fromId: giver.id })).toBe(r);
+  });
+  it("SKIP is off by default and, when allowed, moves the card to the bottom", () => {
+    const { s } = startedGame();
+    const { g, giver } = claim(s);
+    expect(reducer(g, { type: "SKIP", fromId: giver.id })).toBe(g);
+    expect(viewFor(g, giver.id).canSkip).toBe(false);
+    const on = { ...g, options: { ...DEFAULT_OPTIONS, skips: true } };
+    expect(viewFor(on, giver.id).canSkip).toBe(true);
+    const skipped = reducer(on, { type: "SKIP", fromId: giver.id });
+    expect(skipped.activeCard).toBe(on.deck[0]);
+    expect(skipped.deck[skipped.deck.length - 1]).toBe(on.activeCard);
+    expect(total(skipped)).toBe(0);
+    const last = { ...on, deck: [] };
+    expect(reducer(last, { type: "SKIP", fromId: giver.id })).toBe(last); // nothing to swap for
+  });
+});
+
+describe("house rules", () => {
+  it("SET_OPTIONS accepts only known values, and only in the lobby", () => {
+    let s = reducer(initial, { type: "SET_OPTIONS", options: { turnSeconds: 30, rounds: 3, skips: true, onePhone: true } });
+    expect(s.options).toEqual({ turnSeconds: 30, rounds: 3, skips: true, onePhone: true });
+    s = reducer(s, { type: "SET_OPTIONS", options: { turnSeconds: 7, rounds: 99, skips: "yes" } });
+    expect(s.options).toEqual({ turnSeconds: 30, rounds: 3, skips: true, onePhone: true });
+    const { s: started } = startedGame();
+    expect(reducer(started, { type: "SET_OPTIONS", options: { rounds: 3 } })).toBe(started);
+    expect(optionsOf({})).toEqual(DEFAULT_OPTIONS); // old saved games get the defaults
+  });
+  it("the turn length drives the clock", () => {
+    const { s } = startedGame();
+    const { g } = claim({ ...s, options: { ...DEFAULT_OPTIONS, turnSeconds: 30 } });
+    expect(g.timeLeft).toBe(30);
+    expect(viewFor(g, "p1").turnSeconds).toBe(30);
+  });
+  it("a 3-round game ends after One Word", () => {
+    const { s } = startedGame(["a", "b", "c", "d"]);
+    let g = { ...s, options: { ...DEFAULT_OPTIONS, rounds: 3 } };
+    for (let i = 0; i < 200 && g.phase !== "endgame"; i++) {
+      const fromId = g.activePlayerId || claim(g).giver.id;
+      g = reducer(g, { type: g.phase === "ready" ? "CLAIM_AND_BEGIN" : g.phase === "transition" ? "RESUME" : "CORRECT", fromId });
+    }
+    expect(g.phase).toBe("endgame");
+    expect(g.currentRound).toBe(3);
+    expect(total(g)).toBe(12);
+  });
+  it("one-phone mode: the host's phone gives for every team, rosters optional", () => {
+    let s = run(initial, [
+      { type: "ADD_TEAM" }, { type: "ADD_TEAM" },
+      { type: "ADD_WORDS", words: ["a", "b", "c", "d"] },
+      { type: "SET_OPTIONS", options: { onePhone: true } },
+    ]);
+    s = run(s, [{ type: "ADD_PLAYER", player: { id: "h", name: "Mo", teamId: s.teams[0].id, isHost: true } }, { type: "START_GAME" }]);
+    expect(viewFor(s, "h").canClaim).toBe(true);
+    let g = reducer(s, { type: "CLAIM_AND_BEGIN", fromId: "h" });
+    g = reducer(g, { type: "CORRECT", fromId: "h" });
+    g = reducer(g, { type: "TICK", seconds: 999 });
+    expect(g.phase).toBe("ready");
+    expect(g.activeTeamIdx).toBe(1);             // the empty team still gets its turn
+    expect(viewFor(g, "h").canClaim).toBe(true); // and the host's phone can give for it
+    g = reducer(g, { type: "CLAIM_AND_BEGIN", fromId: "h" });
+    g = reducer(g, { type: "CORRECT", fromId: "h" });
+    expect(g.scores[g.teams[1].id][0]).toBe(1);
+    expect(viewFor(g, "h").mvp).toBeNull();
+  });
+  it("without one-phone mode a player still can't claim for another team", () => {
+    const { s } = startedGame();
+    const other = s.players.find((p) => p.teamId !== s.teams[s.activeTeamIdx].id);
+    expect(reducer(s, { type: "CLAIM_AND_BEGIN", fromId: other.id })).toBe(s);
+  });
+});
+
+describe("recap, stats and new games", () => {
+  it("records the finished turn and suggests who gives next", () => {
+    let { s, t1 } = startedGame(["a", "b", "c", "d", "e", "f"]);
+    s = reducer(s, { type: "ADD_PLAYER", player: { id: "p3", name: "Cy", teamId: t1.id } });
+    const { g, giver } = claim(s);
+    const won = g.activeCard;
+    let n = reducer(g, { type: "CORRECT", fromId: giver.id });
+    expect(viewFor(n, "p2").turnCount).toBe(1);
+    n = reducer(n, { type: "TICK", seconds: 999 });
+    expect(n.lastTurn).toEqual({ teamId: t1.id, giverName: giver.name, words: [won] });
+    expect(n.turnWords).toEqual([]);
+    n = reducer(n, { type: "FORCE_NEXT" }); // back round to team 1
+    expect(n.lastTurn).toBeNull();          // nobody gave that turn
+    const v = viewFor(n, "p1");
+    expect(v.suggested.name).toBe(giver.id === "p1" ? "Cy" : "Ann"); // whoever hasn't given yet
+  });
+  it("names the best clue-giver at the end", () => {
+    const { s } = startedGame();
+    const { g, giver } = claim(s);
+    let n = reducer(g, { type: "CORRECT", fromId: giver.id });
+    n = reducer(n, { type: "CORRECT", fromId: giver.id });
+    n = reducer(n, { type: "END_GAME" });
+    expect(viewFor(n, "p2").mvp).toEqual({ name: giver.name, words: 2, teamId: giver.teamId });
+  });
+  it("SHUFFLE_TEAMS deals everyone out evenly", () => {
+    let s = run(initial, [{ type: "ADD_TEAM" }, { type: "ADD_TEAM" }]);
+    for (let i = 0; i < 6; i++) s = reducer(s, { type: "ADD_PLAYER", player: { id: "p" + i, name: "P" + i, teamId: s.teams[0].id } });
+    s = reducer(s, { type: "SHUFFLE_TEAMS" });
+    const sizes = s.teams.map((t) => s.players.filter((p) => p.teamId === t.id).length);
+    expect(sizes).toEqual([3, 3]);
+  });
+  it("NEW_GAME returns to the lobby with the same crew and an empty wordlist", () => {
+    const { s } = startedGame();
+    expect(reducer(s, { type: "NEW_GAME" })).toBe(s); // only from the final scoreboard
+    const lobby = reducer(reducer(s, { type: "END_GAME" }), { type: "NEW_GAME" });
+    expect(lobby.phase).toBe("lobby");
+    expect(lobby.players).toHaveLength(2);
+    expect(lobby.teams).toHaveLength(2);
+    expect(lobby.bowl).toEqual([]);
+    expect(lobby.wordCounts).toEqual({});
+    const again = run(lobby, [{ type: "ADD_WORDS", words: ["w", "x", "y", "z"], by: "p1" }, { type: "START_GAME" }]);
+    expect(again.phase).toBe("ready");
+    expect(total(again)).toBe(0);
   });
 });

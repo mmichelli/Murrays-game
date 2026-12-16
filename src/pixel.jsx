@@ -16,6 +16,15 @@ import closeSvg from "pixelarticons/svg/close.svg?raw";
 import plusSvg from "pixelarticons/svg/plus.svg?raw";
 import playSvg from "pixelarticons/svg/play.svg?raw";
 import alertSvg from "pixelarticons/svg/square-alert.svg?raw";
+import undoSvg from "pixelarticons/svg/undo.svg?raw";
+import forwardSvg from "pixelarticons/svg/forward.svg?raw";
+import trophySvg from "pixelarticons/svg/trophy.svg?raw";
+import shuffleSvg from "pixelarticons/svg/shuffle.svg?raw";
+import shareSvg from "pixelarticons/svg/share.svg?raw";
+import soundOnSvg from "pixelarticons/svg/volume-3.svg?raw";
+import soundOffSvg from "pixelarticons/svg/volume.svg?raw";
+import phoneSvg from "pixelarticons/svg/smartphone.svg?raw";
+import repeatSvg from "pixelarticons/svg/repeat.svg?raw";
 
 // Render a raw Pixelarticons SVG inline so it inherits the surrounding text
 // colour and scales with the font size via CSS.
@@ -46,6 +55,15 @@ export const CloseIcon = pixIcon(closeSvg);
 export const PlusIcon = pixIcon(plusSvg);
 export const PlayIcon = pixIcon(playSvg);
 export const AlertIcon = pixIcon(alertSvg);
+export const UndoIcon = pixIcon(undoSvg);
+export const SkipIcon = pixIcon(forwardSvg);
+export const TrophyIcon = pixIcon(trophySvg);
+export const ShuffleIcon = pixIcon(shuffleSvg);
+export const ShareIcon = pixIcon(shareSvg);
+export const SoundOnIcon = pixIcon(soundOnSvg);
+export const SoundOffIcon = pixIcon(soundOffSvg);
+export const PhoneIcon = pixIcon(phoneSvg);
+export const RepeatIcon = pixIcon(repeatSvg);
 
 /* ------------------------- Murray, the mate ----------------------- *
  * The namesake, as a pixel minifigure: yellow head, dot eyes and a
