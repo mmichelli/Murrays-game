@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// `base` is "/" for local dev/preview and is set to the repo path
-// (e.g. "/Murrays-game-/") in the GitHub Pages build via BASE_PATH.
+// `base` is "/" for local dev/preview; the GitHub Pages build sets BASE_PATH
+// to "./" (relative), so it works at a custom domain's root and under a
+// project path alike.
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
   plugins: [react()],
