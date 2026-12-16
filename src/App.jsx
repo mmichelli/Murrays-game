@@ -556,8 +556,9 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
         </div>
       )}
 
-      <div className="fb-card fb-stack fb-options">
-        <h2 className="fb-h2">{t("options.title")}</h2>
+      <details className="fb-card fb-options">
+        <summary><span className="fb-h2">{t("options.title")}</span><RulesLine options={options} /><ChevronIcon className="fb-optchev" /></summary>
+        <div className="fb-stack fb-optbody">
         <Segmented label={t("options.turn")} value={options.turnSeconds} onChange={(v) => setOpt({ turnSeconds: v })}
           choices={TURN_CHOICES.map((n) => [n, t("options.secs", { n })])} />
         <Segmented label={t("options.rounds")} value={options.rounds} onChange={(v) => setOpt({ rounds: v })}
@@ -567,8 +568,11 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
         <Segmented label={t("options.phones")} value={options.onePhone} onChange={(v) => setOpt({ onePhone: v })}
           choices={[[false, t("options.ownPhones")], [true, t("options.onePhone")]]} />
         {solo && <p className="fb-hostnote"><PhoneIcon className="fb-ico-l" />{t("options.onePhoneHint")}</p>}
-      </div>
+        </div>
+      </details>
 
+      {/* Always in reach: the button says what's still missing until it can start. */}
+      <div className="fb-startbar">
       <button className="fb-btn fb-big fb-start" disabled={!canStart} onClick={() => { play("start"); dispatch({ type: "START_GAME" }); }}>
         {canStart ? t("lobby.start")
           : !connected ? t("lobby.waitPlayers")
@@ -576,6 +580,7 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
           : !placed ? t("lobby.needGroup")
           : solo ? t("lobby.needTwoGroups") : t("lobby.needTwo")}
       </button>
+      </div>
     </div>
   );
 }
@@ -796,7 +801,9 @@ function ClientApp({ onExit, initialRoom }) {
   return (
     <div className="fb-card fb-stack">
       <ReconnectBanner show={reconnecting && step === "lobby"} online={online} />
-      <h1 className="fb-h1">{t("client.joinRoom")}</h1>
+      {step === "lobby" && lobby
+        ? <h1 className="fb-h1 fb-inroom">{t("client.inRoom")} <span className="fb-code">{code}</span></h1>
+        : <h1 className="fb-h1">{t("client.joinRoom")}</h1>}
       {step === "form" && (<>
         {initialRoom && <p className="fb-muted"><Tr value={t("client.joiningRoom", { code: initialRoom })} boldClass="fb-code" /></p>}
         <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)}
@@ -983,11 +990,10 @@ function Ready({ v, onIntent }) {
         {v.inherited && <p className="fb-inherit">{tr("ready.inherit")}</p>}
         <Rules r={r} />
         <button className="fb-btn fb-big fb-go" onClick={() => onIntent("CLAIM_AND_BEGIN")}><PlayIcon className="fb-ico-l" />{tr("ready.illGive", { n: v.turnSeconds })}</button>
-      </>) : mineUp ? (
-        <p className="fb-muted">{tr("ready.someone")}</p>
-      ) : !myTeam ? (
-        <p className="fb-muted">{tr("ready.watch")}</p>
-      ) : null}
+      </>) : (<>
+        <p className="fb-muted">{mineUp ? tr("ready.someone") : myTeam ? tr("ready.referee") : tr("ready.watch")}</p>
+        <Rules r={r} />
+      </>)}
       <Standings v={v} />
     </div>
   );
@@ -1109,7 +1115,8 @@ function Play({ v, onIntent, optimistic }) {
         <div className="fb-watch">
           {v.onePhone ? <p><b style={{ color: v.teamUpColor }}>{v.teamUpName}</b></p>
             : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b style={{ color: v.teamUpColor }}>{v.teamUpName}</b>.</p>}
-          {v.myTeamId === v.teamUpId && <p className="fb-tiny">{tr("play.guessOut")}</p>}
+          <p className="fb-tiny">{v.myTeamId === v.teamUpId ? tr("play.guessOut") : tr("ready.referee")}</p>
+          <Rules r={r} />
         </div>
       )}
       <Standings v={v} />
