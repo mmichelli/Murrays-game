@@ -13,7 +13,9 @@ Runs entirely peer-to-peer in the browser - **no backend, no accounts, no instal
 
 One phone **creates the game** (it's the authoritative game engine, timer, and hub) and gets a **shareable link + QR code**. Everyone else just scans or taps the link to join - no codes to copy, and they pop into a live "who's here" roster as they arrive. Then everyone drops words into a shared **wordlist** in parallel (you can delete your own), organises into groups, and plays - the secret word is only ever sent to the device of the player currently giving clues.
 
-Load **Murray's deck** for an instant SA-flavoured wordlist: braai, load shedding, hadeda, Madiba, babbelas, the Bokke and more.
+Stuck for words? Deal from a **deck** - each phone picks its own: **Murray's** (South African: braai, load shedding, hadeda, Madiba, the Bokke), **Norsk** (brunost, russebuss, Holmenkollen, Kaptein Sabeltann - the default for Norwegian speakers) or **Classic** (an international mix). Over 200 words in each.
+
+**Works offline.** After one visit the app is kept on the device, so a pass-one-phone game runs with no connection at all - a cabin, a campsite, a flight.
 
 ## The five rounds
 
@@ -38,7 +40,7 @@ The host sets these in the lobby; every phone sees them.
 | Skipping | **No skips** or allowed (the card goes to the bottom of the bowl) |
 | Phones | **One each**, or *Pass one around* - the host's phone gives clues for every group, so one device is enough |
 
-In play: the clue-giver can **undo** a mis-tapped CORRECT, everyone sees a live count for the turn, and between turns a **recap** shows what was guessed. The game nudges whoever has given the fewest clues, plays a tick-tick-buzzer on the giver's phone (mutable), keeps the screen awake, and ends on a scoreboard with the best clue-giver, a round-by-round table, and *play again* / *new words* / *share*.
+The host can **pause** the clock mid-turn, skip a turn, and tap a name in the lobby to move someone to another group. In play: the clue-giver can **undo** a mis-tapped CORRECT, everyone sees a live count for the turn, and between turns a **recap** shows what was guessed. The game nudges whoever has given the fewest clues, plays a tick-tick-buzzer on the giver's phone (mutable), keeps the screen awake, and ends on a scoreboard with the best clue-giver, the **toughest words** (the ones that ate the most clock), a round-by-round table, and *play again* / *new words* / *share*.
 
 ## How to play
 
@@ -113,8 +115,8 @@ Both run automatically in GitHub Actions on every push and pull request ([`.gith
 
 ```bash
 npm test
-# ✓ test/i18n.test.js   (22 tests)
-# ✓ test/engine.test.js (49 tests)
+# ✓ test/i18n.test.js   (24 tests)
+# ✓ test/engine.test.js (55 tests)
 # ✓ test/p2p.test.js    (15 tests)
 ```
 

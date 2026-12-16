@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useState, useRef, useMemo, useCallback } from "react";
 import {
-  ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, WORDS_PER_PLAYER, TURN_CHOICES, ROUND_CHOICES, optionsOf, sampleDeck, deckTopUp,
+  ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, WORDS_PER_PLAYER, TURN_CHOICES, ROUND_CHOICES, optionsOf, sampleDeck, deckTopUp, DECKS, DECK_IDS,
   uid, initial, viewFor, createHostHub, peerOptions,
 } from "./engine.js";
 import { play, unlockAudio, isMuted, setMuted, keepAwake } from "./sfx.js";
-import { LANGS, detectLang, saveLang, makeT, randomTeamName } from "./i18n.js";
+import { LANGS, detectLang, saveLang, makeT, randomTeamName, defaultDeck } from "./i18n.js";
 import {
   RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon,
   UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
@@ -52,6 +52,27 @@ function LangSwitcher() {
       ))}
     </div>
   );
+}
+
+/* ------------------------------ deck ------------------------------ *
+ * Which deck this device deals from. A per-device preference like the
+ * language (and defaulting from it): the host only ever receives plain
+ * words, so everyone in a mixed room can pull from their own deck.
+ * ------------------------------------------------------------------ */
+const DECK_KEY = "mrysg.deck";
+const deckListeners = new Set();
+const readDeck = () => { try { const v = localStorage.getItem(DECK_KEY); return DECK_IDS.includes(v) ? v : null; } catch { return null; } };
+function useDeck() {
+  const { lang } = useLang();
+  const [saved, setSaved] = useState(readDeck);
+  useEffect(() => { const on = () => setSaved(readDeck()); deckListeners.add(on); return () => deckListeners.delete(on); }, []);
+  const setDeck = useCallback((id) => { try { localStorage.setItem(DECK_KEY, id); } catch {} setSaved(id); deckListeners.forEach((f) => f()); }, []);
+  return [saved || defaultDeck(lang), setDeck];
+}
+function DeckPicker() {
+  const t = useT();
+  const [deck, setDeck] = useDeck();
+  return <Segmented label={t("deck.label")} value={deck} onChange={setDeck} choices={DECK_IDS.map((id) => [id, t(`deck.names.${id}`)])} />;
 }
 
 /* ----------------------------- accent ----------------------------- *
@@ -448,6 +469,7 @@ function HostApp({ onExit }) {
     {state.phase !== "endgame" && (
       <div className="fb-hostbar">
         <span>{t("host.host")}</span>
+        {state.phase === "play" && <button className={state.paused ? "armed" : ""} onClick={() => dispatch({ type: state.paused ? "UNPAUSE" : "PAUSE" })}>{state.paused ? t("host.unpause") : t("host.pause")}</button>}
         <ConfirmButton onConfirm={() => dispatch({ type: "FORCE_NEXT" })}>{t("host.forceNext")}</ConfirmButton>
         <ConfirmButton onConfirm={() => dispatch({ type: "END_GAME" })}>{t("host.endGame")}</ConfirmButton>
       </div>
@@ -516,6 +538,7 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
             canAddTeam={teams.length < MAX_TEAMS}
             onRemoveTeam={(id) => dispatch({ type: "REMOVE_TEAM", id })}
             onShuffle={state.players.length >= 3 ? () => dispatch({ type: "SHUFFLE_TEAMS" }) : null}
+            onMove={(id, teamId) => dispatch({ type: "MOVE_PLAYER", id, teamId })}
           />
           <button className="fb-btn fb-ghost" onClick={() => setTab(2)}>{t("lobby.nextBowl")}<ChevronIcon className="fb-ico-r" /></button>
         </div>
@@ -972,14 +995,14 @@ function Ready({ v, onIntent }) {
 // A Time Timer-style disc: a colored wedge that depletes smoothly around a
 // clock face, seconds called out big in the middle. Zones shift green →
 // amber → red as the clock winds down; the last 10s give it a heartbeat.
-function VisualTimer({ timeLeft, total, compact }) {
+function VisualTimer({ timeLeft, total, compact, paused }) {
   const t = useT();
   const frac = Math.max(0, Math.min(1, timeLeft / total));
   const zone = timeLeft <= 10 ? "red" : timeLeft <= 20 ? "yellow" : "green";
-  const low = timeLeft <= 10 && timeLeft > 0;
+  const low = timeLeft <= 10 && timeLeft > 0 && !paused;
   return (
     <div
-      className={`fb-vtimer ${zone} ${low ? "pulse" : ""} ${compact ? "compact" : ""}`}
+      className={`fb-vtimer ${zone} ${low ? "pulse" : ""} ${compact ? "compact" : ""} ${paused ? "paused" : ""}`}
       role="timer"
       aria-label={t("timer.secsLeft", { n: timeLeft })}
     >
@@ -1071,11 +1094,12 @@ function Play({ v, onIntent, optimistic }) {
         <RoundLine r={r} />
         <span className="fb-turncount" key={v.turnCount} style={{ "--tc": v.teamUpColor }}><b>{v.turnCount}</b> {tr("play.thisTurn")}</span>
       </div>
-      <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} compact={v.isActive} />
+      <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} compact={v.isActive} paused={v.paused} />
+      {v.paused && <div className="fb-pausedbar" role="status"><b>{tr("play.paused")}</b> {tr("play.pausedHint")}</div>}
       {v.isActive ? (<>
-        <WordSlip word={shown} onClick={onCorrect} />
+        <WordSlip word={shown} onClick={v.paused ? undefined : onCorrect} />
         <Rules r={r} tight />
-        <button className="fb-btn fb-correct" onClick={onCorrect}>{tr("play.correct")}</button>
+        <button className="fb-btn fb-correct" disabled={v.paused} onClick={onCorrect}>{tr("play.correct")}</button>
         <div className="fb-row fb-turnbtns">
           <button className="fb-btn fb-ghost fb-small" disabled={!v.canUndo} onClick={() => onIntent("UNDO")}><UndoIcon className="fb-ico-l" />{tr("play.undo")}</button>
           {v.skips && <button className="fb-btn fb-ghost fb-small" disabled={!v.canSkip} onClick={() => onIntent("SKIP")}>{tr("play.skip")}<SkipIcon className="fb-ico-r" /></button>}
@@ -1157,6 +1181,12 @@ function Endgame({ v, onHost }) {
           <b>{tr("end.mvpLine", { name: v.mvp.name, n: v.mvp.words })}</b>
         </div>
       )}
+      {v.toughest?.length > 0 && (
+        <div className="fb-tough">
+          <span className="fb-h2">{tr("end.toughest")}</span>
+          <div className="fb-recapwords">{v.toughest.map((w) => <span key={w.word}>{w.word} <i>{tr("end.secs", { n: w.secs })}</i></span>)}</div>
+        </div>
+      )}
       <div className="fb-scroll"><table className="fb-table">
         <thead><tr><th>{tr("end.team")}</th>{rounds.map((r) => <th key={r.n} title={tr(`round.${r.n}.name`)}><span className="fb-th2"><RoundIcon n={r.n} className="fb-pixicon-th" /></span></th>)}<th>{tr("end.total")}</th></tr></thead>
         <tbody>{ranked.map((t) => <tr key={t.id}><td style={{ color: t.color }}>{t.name}</td>{rounds.map((r) => <td key={r.n}>{(v.scores[t.id] || [])[r.n - 1] ?? 0}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
@@ -1195,7 +1225,7 @@ function Standings({ v }) {
 /* --------------------------- small parts -------------------------- */
 // Shared by host + clients: every group with a live count, who's in it,
 // an editable name, and a tap-to-join button. Host also gets a remove (×).
-function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam, onShuffle }) {
+function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam, onShuffle, onMove }) {
   const tr = useT();
   const members = (tid) => roster.filter((p) => p.teamId === tid);
   const unplaced = roster.filter((p) => !p.teamId);
@@ -1215,12 +1245,15 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
             <div className="fb-rosterwrap">
               {members(t.id).length === 0
                 ? <span className="fb-empty">{tr("group.empty")}</span>
-                : members(t.id).map((p) => (
-                  <span key={p.id} className={`fb-chip ${p.connected === false ? "off" : ""}`} style={{ "--tc": t.color }}>
-                    <span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{p.isHost ? tr("group.host") : ""}
-                    {p.connected === false ? tr("group.offline") : ""}
-                  </span>
-                ))}
+                : members(t.id).map((p) => {
+                  const body = <><span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{p.isHost ? tr("group.host") : ""}{p.connected === false ? tr("group.offline") : ""}</>;
+                  const cls = `fb-chip ${p.connected === false ? "off" : ""}`;
+                  // The host can tap anyone else's name to send them to the next group.
+                  return onMove && p.id !== myId && teams.length > 1
+                    ? <button key={p.id} type="button" className={`${cls} move`} style={{ "--tc": t.color }} aria-label={tr("group.moveAria", { name: p.name })}
+                        onClick={() => onMove(p.id, teams[(teams.findIndex((x) => x.id === t.id) + 1) % teams.length].id)}>{body}<ChevronIcon /></button>
+                    : <span key={p.id} className={cls} style={{ "--tc": t.color }}>{body}</span>;
+                })}
             </div>
             <button className={`fb-joinbtn ${mine ? "on" : ""}`} onClick={() => onPick(t.id)}>
               {mine ? <><CheckIcon className="fb-ico-l" />{tr("group.youreIn")}</> : tr("group.joinThis")}
@@ -1237,6 +1270,7 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
           ))}
         </div>
       )}
+      {onMove && roster.length > 1 && <p className="fb-tiny">{tr("group.moveHint")}</p>}
       <div className="fb-row fb-groupbtns">
         {canAddTeam && <button className="fb-btn fb-ghost" onClick={onAddTeam}><PlusIcon className="fb-ico-l" />{tr("group.addGroup")}</button>}
         {onShuffle && <button className="fb-btn fb-ghost" onClick={onShuffle}><ShuffleIcon className="fb-ico-l" />{tr("lobby.shuffle")}</button>}
@@ -1311,6 +1345,7 @@ function Arrivals({ players, myId }) {
 // removable via `onRemove`. The deck button tops you up to the goal.
 function WordAdder({ onAdd, onRemove, words = [], count = 0, target = 0 }) {
   const t = useT();
+  const [deck] = useDeck();
   const [draft, setDraft] = useState("");
   // Several at once is fine: "braai, hadeda, robot".
   const add = () => { const ws = draft.split(/[,;\n]+/).map((w) => w.trim().slice(0, 40)).filter(Boolean); if (!ws.length) return; onAdd(ws); setDraft(""); };
@@ -1334,8 +1369,9 @@ function WordAdder({ onAdd, onRemove, words = [], count = 0, target = 0 }) {
           ))}
         </div>
       )}
+      <DeckPicker />
       {remaining > 0 && (
-        <button className="fb-btn fb-ghost" onClick={() => onAdd(sampleDeck(remaining))}>
+        <button className="fb-btn fb-ghost" onClick={() => onAdd(sampleDeck(remaining, deck))}>
           {t("words.fillMine", { n: remaining })}
         </button>
       )}
@@ -1350,7 +1386,8 @@ function DeckFill({ bowl, players, onAdd }) {
   const target = Math.max(MIN_WORDS, players * WORDS_PER_PLAYER);
   const need = Math.max(0, target - bowl.length);
   const amount = need > 0 ? need : 10;
-  const words = useMemo(() => deckTopUp(bowl, amount), [bowl, amount]);
+  const [deck] = useDeck();
+  const words = useMemo(() => deckTopUp(bowl, amount, deck), [bowl, amount, deck]);
   if (words.length === 0) return <p className="fb-tiny">{t("deck.allIn")}</p>;
   return (
     <button className="fb-btn fb-ghost" onClick={() => onAdd(words)}>
