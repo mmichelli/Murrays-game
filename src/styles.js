@@ -42,7 +42,7 @@ export const CSS = `
 .fb-lang:focus-visible{outline:3px solid var(--accent);outline-offset:3px;}
 
 /* landing hero - a bold solid accent band, brand oversized on top */
-.fb-hero{position:relative;background:var(--accent);border:3px solid var(--ink);border-radius:8px;box-shadow:8px 8px 0 var(--shadow);
+.fb-hero{position:relative;background:var(--accent) radial-gradient(rgba(255,255,255,.17) 1.6px, transparent 2.3px) 0 0/16px 16px;border:3px solid var(--ink);border-radius:8px;box-shadow:8px 8px 0 var(--shadow);
   padding:22px 18px 24px;margin:2px 2px 22px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;overflow:hidden;}
 .fb-hero>*{position:relative;z-index:1;}
 .fb-herobrand{font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;font-size:clamp(46px,15.5vw,82px);line-height:.96;margin:0;
@@ -436,6 +436,61 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
   .fb-arrchip{animation:none;}
 }
 
+/* ---- the stage: in a game the whole screen wears the colour of the moment ---- */
+.fb-stagebg{position:fixed;inset:0;z-index:-1;pointer-events:none;background-color:var(--accent);transition:background-color .5s;
+  background-image:radial-gradient(rgba(255,255,255,.17) 1.6px, transparent 2.3px);background-size:16px 16px;}
+[data-theme=dark] .fb-stagebg{background-color:color-mix(in srgb, var(--accent) 56%, #0B0D10);background-image:radial-gradient(rgba(255,255,255,.07) 1.6px, transparent 2.3px);}
+/* last ten seconds: the room turns red in time with the clock */
+.fb-stagebg.low{animation:fbalarm 1s ease-in-out infinite;}
+@keyframes fbalarm{50%{background-color:var(--red);}}
+.fb-game>.fb-card{box-shadow:8px 8px 0 var(--stageshadow);}
+.fb-root{--stageshadow:#14181D;}
+[data-theme=dark] .fb-root{--stageshadow:#000;}
+.fb-shell:has(.fb-stagebg) .fb-brand{color:#fff;text-shadow:3px 3px 0 #14181D;}
+.fb-shell:has(.fb-stagebg) .fb-hostbar{color:#fff;border-top-color:rgba(255,255,255,.55);}
+.fb-shell:has(.fb-stagebg) .fb-lang{box-shadow:2px 2px 0 #14181D;}
+.fb-shell:has(.fb-stagebg) .fb-lang.on{box-shadow:3px 3px 0 #14181D;}
+.fb-shell:has(.fb-stagebg) .fb-hostbar button{box-shadow:3px 3px 0 #14181D;}
+.fb-game .fb-progdot{box-shadow:2px 2px 0 #14181D;border-color:#14181D;}
+.fb-game .fb-progdot:not(.done):not(.now){background:rgba(255,255,255,.85);}
+/* TIME! - stamped across every phone when the clock runs out */
+.fb-timeup{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:20px;
+  background:color-mix(in srgb, var(--red) 90%, transparent);animation:fbtimeup 1.3s both;}
+.fb-timeup span{font-family:Anton,'Arial Narrow',sans-serif;font-size:clamp(54px,21vw,150px);line-height:.95;text-transform:uppercase;text-align:center;color:#fff;
+  background:#E0322B;border:6px solid #fff;border-radius:10px;padding:.12em .3em;text-shadow:5px 5px 0 #14181D;box-shadow:8px 8px 0 #14181D;transform:rotate(-6deg);animation:fbstamp .28s cubic-bezier(.2,.9,.3,1.4) both;}
+@keyframes fbtimeup{0%{opacity:0;}8%{opacity:1;}78%{opacity:1;}100%{opacity:0;}}
+@keyframes fbstamp{from{transform:rotate(-6deg) scale(2.2);opacity:0;}to{transform:rotate(-6deg) scale(1);opacity:1;}}
+/* took-the-lead callout on the turn recap */
+.fb-lead{align-self:center;display:inline-flex;align-items:center;gap:6px;font-family:Anton,sans-serif;font-size:17px;letter-spacing:.03em;text-transform:uppercase;color:#fff;
+  background:var(--tc,var(--accent));border:2.5px solid var(--ink);border-radius:5px;padding:4px 11px;transform:rotate(-1.5deg);box-shadow:3px 3px 0 var(--shadow);animation:arrpop .45s .25s cubic-bezier(.2,.9,.3,1.35) both;}
+.fb-lead .fb-pixicon{width:17px;height:17px;vertical-align:0;}
+/* a streak: three or more in one turn */
+.fb-turncount.hot{color:var(--ink);}
+.fb-turncount.hot .fb-pixicon{width:18px;height:18px;vertical-align:-2px;margin-right:3px;color:var(--amber);animation:fbflame .5s ease-in-out infinite alternate;}
+@keyframes fbflame{to{transform:translateY(-2px) scale(1.12);}}
+/* round poster: a new round takes over the screen in its own colour */
+.fb-poster{flex-direction:column;justify-content:flex-start;gap:18px;overflow-y:auto;background-color:var(--accent);backdrop-filter:none;
+  background-image:radial-gradient(rgba(255,255,255,.17) 1.6px, transparent 2.3px);background-size:16px 16px;
+  padding:max(26px, env(safe-area-inset-top)) var(--padr) max(22px, env(safe-area-inset-bottom)) var(--padl);animation:fbposter .4s cubic-bezier(.2,.8,.3,1) both;}
+[data-theme=dark] .fb-poster{background-color:color-mix(in srgb, var(--accent) 56%, #0B0D10);}
+.fb-poster>:first-child{margin-top:auto;}.fb-poster>:last-child{margin-bottom:auto;}
+.fb-poster .fb-card{box-shadow:8px 8px 0 var(--stageshadow);flex:none;box-sizing:border-box;}
+@keyframes fbposter{from{clip-path:circle(0% at 50% 40%);}to{clip-path:circle(150% at 50% 40%);}}
+.fb-posterhead{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:#fff;max-width:500px;width:100%;flex:none;}
+.fb-posterkick{font-family:'Space Mono',monospace;font-weight:700;font-size:12px;letter-spacing:.2em;text-transform:uppercase;background:#14181D;color:#fff;border-radius:4px;padding:5px 11px;}
+.fb-posterico{display:inline-flex;align-items:center;justify-content:center;width:76px;height:76px;background:#fff;color:#14181D;border:3px solid #14181D;border-radius:10px;box-shadow:6px 6px 0 #14181D;transform:rotate(-5deg);animation:arrpop .5s .15s cubic-bezier(.2,.9,.3,1.35) both;}
+.fb-posterico .fb-pixicon{width:48px;height:48px;vertical-align:0;}
+.fb-postername{margin:4px 0 0;font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;font-size:clamp(50px,17vw,92px);line-height:.92;text-transform:uppercase;letter-spacing:.01em;text-shadow:5px 5px 0 #14181D;overflow-wrap:anywhere;}
+.fb-postersub{margin:0;font-weight:600;font-size:15px;line-height:1.35;max-width:34ch;text-wrap:balance;}
+/* awards on the final scoreboard */
+.fb-awards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:9px;}
+.fb-award{display:flex;align-items:center;gap:11px;background:var(--slip);border:2.5px solid var(--ink);border-radius:6px;padding:9px 12px;box-shadow:3px 3px 0 var(--tc,var(--shadow));min-width:0;}
+.fb-awardico{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;background:var(--tc,var(--accent));color:#fff;border:2.5px solid var(--ink);border-radius:6px;transform:rotate(-4deg);}
+.fb-awardico .fb-pixicon{width:22px;height:22px;vertical-align:0;}
+.fb-awardtext{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left;}
+.fb-awardtext b{font-weight:800;font-size:15px;overflow-wrap:anywhere;}
+@media (prefers-reduced-motion:reduce){.fb-stagebg.low,.fb-poster,.fb-timeup span,.fb-turncount.hot .fb-pixicon{animation:none;}}
+
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
   --paper:#0F1215; --panel:#191E24; --slip:#232A32; --ink:#EDF0F3; --muted:#9BA4AE; --line:#343D47;
@@ -453,6 +508,6 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 [data-theme=dark] .fb-turncount b{color:color-mix(in srgb, var(--tc,var(--accent)) 52%, #fff);}
 [data-theme=dark] .fb-wordtotal b,[data-theme=dark] .fb-yourwordsnum,[data-theme=dark] .fb-connstep.now .fb-connmark,[data-theme=dark] .fb-sliprow span,
 [data-theme=dark] .fb-code,[data-theme=dark] .fb-roundtag,[data-theme=dark] .fb-nextsetup,[data-theme=dark] .fb-nextsetup .fb-nextsetuphead{color:color-mix(in srgb, var(--accent) 52%, #fff);}
-[data-theme=dark] .fb-modal{background:rgba(0,0,0,.66);}
+[data-theme=dark] .fb-modal:not(.fb-poster){background:rgba(0,0,0,.66);}
 /* the QR code stays black-on-white so every camera can read it */
 `;
