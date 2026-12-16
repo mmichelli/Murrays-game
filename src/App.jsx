@@ -1371,24 +1371,27 @@ function Play({ v, onIntent, optimistic }) {
       </div>
     </div>
   );
-  // Everyone else watches the clock and keeps score.
+  // Everyone else gets a job: guess out loud, or referee. The clock is the
+  // hero, the tally grows a slip at a time, and the word never shows.
+  const mineUp = !!v.myTeamId && v.myTeamId === v.teamUpId && !v.passed;
+  const role = mineUp ? "guess" : v.myTeamId && !v.passed ? "ref" : "watch";
   return (
-    <div className="fb-watchstage">
+    <div className={`fb-watchstage ${role}`}>
+      {mineUp && v.turnCount > 0 && <div className="fb-hit" key={v.turnCount} aria-hidden="true" />}
       {head}
+      <div className="fb-wrole"><span className="fb-posterkick">{tr(`play.role.${role}`)}</span></div>
       <VisualTimer timeLeft={v.timeLeft} total={v.turnSeconds} paused={v.paused} />
       {pausedBar}
-      <div className="fb-card fb-stack">
-        <div className="fb-nowgiving">
-          {!v.onePhone && v.activeId && <span className="fb-avatar"><MurrayPix size={46} seed={v.activeId} /></span>}
-          <div>
-            {v.onePhone ? <p><b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b></p>
-              : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b>.</p>}
-            <p className="fb-tiny">{v.myTeamId === v.teamUpId ? tr("play.guessOut") : tr("ready.referee")}</p>
-          </div>
-        </div>
-        <Rules r={r} />
-        <Standings v={v} />
+      <div className="fb-wgiver">
+        {!v.onePhone && v.activeId && <span className="fb-avatar"><MurrayPix size={44} seed={v.activeId} /></span>}
+        <p>{v.onePhone ? <b>{v.teamUpName}</b> : <><b>{v.activeName}</b><span>{tr("play.givingFor")} {v.teamUpName}</span></>}</p>
       </div>
+      <div className="fb-wtally" role="status" aria-label={`${v.turnCount} ${tr("play.thisTurn")}`}>
+        {v.turnCount === 0 ? <span className="fb-wnone">{tr(`play.hint.${role}`)}</span>
+          : Array.from({ length: v.turnCount }, (_, i) => <i key={i} style={{ "--r": `${((i * 37) % 9) - 4}deg` }}><CheckIcon /></i>)}
+      </div>
+      <p className="fb-cockrule"><b>{tr("rules.never")}</b> {tr(`round.${r.n}.restrict`)}</p>
+      <div className="fb-card fb-stack"><Standings v={v} /></div>
     </div>
   );
 }

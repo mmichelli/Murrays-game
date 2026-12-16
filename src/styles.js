@@ -689,9 +689,6 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 .fb-watchstage .fb-vtimer{width:min(230px,58vw);margin:2px auto 6px;}
 .fb-watchstage .fb-vt-disc{border-color:#14181D;box-shadow:7px 7px 0 #14181D;}
 .fb-watchstage>.fb-card{box-shadow:8px 8px 0 var(--stageshadow);}
-.fb-nowgiving{display:flex;align-items:center;gap:13px;text-align:left;}
-.fb-nowgiving p{margin:0;font-size:17px;line-height:1.3;}.fb-nowgiving .fb-tiny{font-size:12px;margin-top:4px;}
-.fb-nowgiving b{font-weight:800;}
 @media (prefers-reduced-motion:reduce){.fb-hit{display:none;}.fb-tbartrack i{transition:none;}}
 
 /* ---- round transition: last round's result, the new rules, one big resume ---- */
@@ -815,6 +812,25 @@ button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset
 .fb-sheetnote .fb-pixicon{width:13px;height:13px;vertical-align:-2px;}
 @media (max-width:370px){.fb-hostpill{font-size:10.5px;padding:4px 9px 4px 7px;letter-spacing:.06em;}.fb-cocktop{gap:6px;}}
 @media (prefers-reduced-motion:reduce){.fb-sheet,.fb-sheetwrap,.fb-hostpill.paused{animation:none;}}
+
+/* ---- watching a turn: a job, a big clock, and a tally that grows ---- */
+.fb-watchstage{gap:12px;}
+.fb-wrole{display:flex;justify-content:center;margin-top:2px;}
+.fb-watchstage.guess .fb-wrole .fb-posterkick{background:#fff;color:#14181D;border:2.5px solid #14181D;box-shadow:3px 3px 0 #14181D;font-size:13px;transform:rotate(-1.5deg);}
+.fb-watchstage .fb-vtimer{width:min(250px,62vw,38dvh);margin:4px auto 2px;}
+.fb-watchstage .fb-vt-secs{font-size:clamp(44px,17vw,68px);}
+.fb-wgiver{display:flex;align-items:center;justify-content:center;gap:12px;color:#fff;min-width:0;}
+.fb-wgiver .fb-avatar{background:#fff;border-color:#14181D;box-shadow:4px 4px 0 #14181D;transform:rotate(-4deg);}
+.fb-wgiver p{margin:0;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;}
+.fb-wgiver b{font-family:Anton,'Arial Narrow',sans-serif;font-weight:400;font-size:clamp(26px,8.5vw,36px);line-height:1;text-transform:uppercase;letter-spacing:.02em;text-shadow:3px 3px 0 #14181D;overflow-wrap:anywhere;}
+.fb-wgiver span{font-family:'Space Mono',monospace;font-weight:700;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;opacity:.95;}
+.fb-wtally{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;min-height:44px;border:2.5px dashed rgba(255,255,255,.6);border-radius:10px;padding:8px 10px;}
+.fb-wtally i{display:flex;align-items:center;justify-content:center;width:30px;height:36px;background:#fff;color:#17805A;border:2.5px solid #14181D;border-radius:4px;box-shadow:2px 2px 0 #14181D;transform:rotate(var(--r,0deg));}
+.fb-wtally i:last-child{animation:arrpop .4s cubic-bezier(.2,.9,.3,1.5) both;}
+.fb-wtally i .fb-pixicon{width:18px;height:18px;}
+.fb-wnone{color:#fff;font-weight:600;font-size:13.5px;text-align:center;text-wrap:balance;}
+.fb-watchstage .fb-cockrule{align-self:center;}
+@media (prefers-reduced-motion:reduce){.fb-wtally i:last-child{animation:none;}}
 
 /* ---- dark theme: same hard edges, inverted - light ink on a night desk ---- */
 [data-theme=dark] .fb-root{
