@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   reducer, initial, viewFor, lobbyFor, encode, decode, shuffle,
   ROUNDS, PALETTE, MIN_WORDS, MAX_TEAMS, TURN_SECONDS, MURRAY_DECK,
-  WORDS_PER_PLAYER, sampleDeck, deckTopUp, ICE, peerOptions, LOOKAHEAD, DEFAULT_OPTIONS, optionsOf,
+  WORDS_PER_PLAYER, sampleDeck, deckTopUp, ICE, peerOptions, LOOKAHEAD, DEFAULT_OPTIONS, optionsOf, DECKS, DECK_IDS,
 } from "../src/engine.js";
 
 // Drive the reducer through a list of actions from a starting state.
@@ -638,5 +638,80 @@ describe("recap, stats and new games", () => {
     const again = run(lobby, [{ type: "ADD_WORDS", words: ["w", "x", "y", "z"], by: "p1" }, { type: "START_GAME" }]);
     expect(again.phase).toBe("ready");
     expect(total(again)).toBe(0);
+  });
+});
+
+describe("decks", () => {
+  it("ships three decks, each big, duplicate-free and short enough to fit a card", () => {
+    expect(DECK_IDS).toEqual(["murray", "norsk", "classic"]);
+    for (const id of DECK_IDS) {
+      const lower = DECKS[id].map((w) => w.toLowerCase());
+      expect(lower.length).toBeGreaterThanOrEqual(200);
+      expect(new Set(lower).size).toBe(lower.length);
+      expect(DECKS[id].every((w) => w.trim() === w && w.length > 0 && w.length <= 40)).toBe(true);
+    }
+  });
+  it("deals from the chosen deck, and from Murray's by default or for an unknown id", () => {
+    expect(sampleDeck(5, "norsk").every((w) => DECKS.norsk.includes(w))).toBe(true);
+    expect(deckTopUp(["Elg"], 400, "norsk")).toHaveLength(DECKS.norsk.length - 1);
+    expect(sampleDeck(5, "nope").every((w) => MURRAY_DECK.includes(w))).toBe(true);
+    expect(sampleDeck(5).every((w) => MURRAY_DECK.includes(w))).toBe(true);
+  });
+});
+
+describe("pause", () => {
+  it("stops the clock and all scoring until the host resumes", () => {
+    const { s } = startedGame();
+    expect(reducer(s, { type: "PAUSE" })).toBe(s); // nothing to pause between turns
+    const { g, giver } = claim(s);
+    const p = reducer(g, { type: "PAUSE" });
+    expect(p.running).toBe(false);
+    expect(viewFor(p, "p2").paused).toBe(true);
+    expect(reducer(p, { type: "TICK", seconds: 30 })).toBe(p);
+    expect(reducer(p, { type: "CORRECT", fromId: giver.id })).toBe(p);
+    expect(viewFor(p, giver.id).canCorrect).toBe(false);
+    expect(viewFor(p, giver.id).word).toBe(g.activeCard); // the giver still sees their card
+    const r = reducer(p, { type: "UNPAUSE" });
+    expect(r.running).toBe(true);
+    expect(r.paused).toBe(false);
+    expect(r.timeLeft).toBe(g.timeLeft);
+    expect(reducer(r, { type: "UNPAUSE" })).toBe(r);
+  });
+  it("skipping the turn or ending the game clears a pause", () => {
+    const { s } = startedGame();
+    const p = reducer(claim(s).g, { type: "PAUSE" });
+    expect(reducer(p, { type: "FORCE_NEXT" }).paused).toBe(false);
+    expect(reducer(p, { type: "END_GAME" }).paused).toBe(false);
+    expect(reducer({ ...p, players: [] }, { type: "FORCE_NEXT" }).paused).toBe(false); // nobody left -> endgame
+  });
+});
+
+describe("toughest words + moving players", () => {
+  it("charges clock time to the card in hand and reveals the slowest at the end only", () => {
+    const { s } = startedGame();
+    const { g, giver } = claim(s);
+    const slow = g.activeCard;
+    let n = reducer(g, { type: "TICK", seconds: 20 });
+    n = reducer(n, { type: "CORRECT", fromId: giver.id });
+    const quick = n.activeCard;
+    n = reducer(n, { type: "TICK", seconds: 6 });
+    expect(n.cardTime).toEqual({ [slow]: 20, [quick]: 6 });
+    expect(viewFor(n, "p2").toughest).toEqual([]); // never mid-game: it would leak words
+    n = reducer(n, { type: "TICK", seconds: 999 }); // only the 34s that were left count
+    expect(n.cardTime[quick]).toBe(40);
+    const end = reducer(n, { type: "END_GAME" });
+    expect(viewFor(end, "p2").toughest).toEqual([{ word: quick, secs: 40 }, { word: slow, secs: 20 }]);
+    expect(reducer(end, { type: "PLAY_AGAIN" }).cardTime).toEqual({});
+  });
+  it("MOVE_PLAYER lets the host re-seat someone, in the lobby only", () => {
+    let s = run(initial, [{ type: "ADD_TEAM" }, { type: "ADD_TEAM" }]);
+    const [t1, t2] = s.teams;
+    s = reducer(s, { type: "ADD_PLAYER", player: { id: "p1", name: "Ann", teamId: t1.id } });
+    const moved = reducer(s, { type: "MOVE_PLAYER", id: "p1", teamId: t2.id });
+    expect(moved.players[0].teamId).toBe(t2.id);
+    expect(reducer(s, { type: "MOVE_PLAYER", id: "p1", teamId: "no-such-team" })).toBe(s);
+    expect(reducer(s, { type: "MOVE_PLAYER", id: "ghost", teamId: t2.id })).toBe(s);
+    const { s: started, t2: other } = startedGame();
+    expect(reducer(started, { type: "MOVE_PLAYER", id: "p1", teamId: other.id })).toBe(started);
   });
 });

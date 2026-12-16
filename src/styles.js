@@ -364,6 +364,15 @@ export const CSS = `
 .fb-small:disabled{box-shadow:none;}
 .fb-watch b{font-weight:800;}
 
+.fb-vtimer.paused{filter:grayscale(1);opacity:.6;}
+.fb-pausedbar{text-align:center;font-family:'Space Mono',monospace;font-size:12px;color:var(--ink);background:var(--amber);border:2.5px solid var(--ink);border-radius:6px;box-shadow:3px 3px 0 var(--ink);padding:8px 12px;}
+.fb-pausedbar b{font-family:Anton,sans-serif;font-weight:400;font-size:17px;letter-spacing:.05em;text-transform:uppercase;margin-right:6px;}
+button.fb-chip.move{cursor:pointer;font-family:inherit;}
+button.fb-chip.move .fb-pixicon{width:13px;height:13px;vertical-align:0;opacity:.55;}
+button.fb-chip.move:hover{box-shadow:2px 2px 0 var(--tc);}
+button.fb-chip.move:focus-visible{outline:3px solid var(--accent);outline-offset:2px;}
+.fb-tough{display:flex;flex-direction:column;gap:7px;align-items:center;}
+.fb-tough i{font-style:normal;font-family:'Space Mono',monospace;font-weight:400;font-size:11px;color:var(--muted);margin-left:3px;}
 /* ---------- scoreboard ---------- */
 .fb-standings{display:flex;flex-direction:column;gap:7px;width:100%;box-sizing:border-box;}
 .fb-stand{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:2.5px solid var(--ink);border-radius:6px;padding:7px 12px;overflow:hidden;isolation:isolate;text-align:left;}

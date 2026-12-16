@@ -8,6 +8,8 @@
  * processes the messages players send over their WebRTC data channel.
  * ================================================================== */
 
+import { NORSK_DECK, CLASSIC_DECK } from "./decks.js";
+
 // Each round's number, a short developer-facing label, and its ink accent
 // colour. All player-facing copy (name, setup, allowed/never) lives in the
 // i18n tables, and the clue-style icons are pixel art keyed by round number.
@@ -125,13 +127,18 @@ export const uid = () => Math.random().toString(36).slice(2, 8);
 export const shuffle = (a0) => { const a = [...a0]; for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
 // Deal a fresh, random handful from Murray's deck - used to top a player up
 // to their target rather than dumping all ~225 words into the bowl at once.
-export const sampleDeck = (n = WORDS_PER_PLAYER) => shuffle(MURRAY_DECK).slice(0, Math.max(0, n));
+// The decks a phone can deal from. The choice is per device - the host only
+// ever receives plain words - so a mixed room can each pull from their own.
+export const DECKS = { murray: MURRAY_DECK, norsk: NORSK_DECK, classic: CLASSIC_DECK };
+export const DECK_IDS = Object.keys(DECKS);
+const deckOf = (id) => DECKS[id] || MURRAY_DECK;
+export const sampleDeck = (n = WORDS_PER_PLAYER, deck) => shuffle(deckOf(deck)).slice(0, Math.max(0, n));
 // Host-only bowl padding: up to n words from Murray's deck that aren't already
 // in `bowl` (case-insensitive), shuffled. Lets the host fill a thin bowl
 // straight from the library instead of waiting on players to add their share.
-export const deckTopUp = (bowl = [], n = WORDS_PER_PLAYER) => {
+export const deckTopUp = (bowl = [], n = WORDS_PER_PLAYER, deck) => {
   const have = new Set(bowl.map((w) => String(w).toLowerCase()));
-  return shuffle(MURRAY_DECK.filter((w) => !have.has(w.toLowerCase()))).slice(0, Math.max(0, n));
+  return shuffle(deckOf(deck).filter((w) => !have.has(w.toLowerCase()))).slice(0, Math.max(0, n));
 };
 const zeros = (teams) => Object.fromEntries(teams.map((t) => [t.id, [0, 0, 0, 0, 0]]));
 
@@ -158,10 +165,10 @@ const recapOf = (s) => s.activePlayerId ? {
 function advanceTurn(s, keepCard) {
   let idx = s.activeTeamIdx, tries = 0;
   do { idx = (idx + 1) % s.teams.length; tries++; } while (!canPlay(s, idx) && tries <= s.teams.length);
-  if (!canPlay(s, idx)) return { ...s, phase: "endgame", running: false };
+  if (!canPlay(s, idx)) return { ...s, phase: "endgame", running: false, paused: false };
   return { ...s, activeTeamIdx: idx, activePlayerId: null, phase: "ready", running: false, timeLeft: 0,
     activeCard: keepCard ? s.activeCard : null, turnNumber: s.turnNumber + 1,
-    lastTurn: recapOf(s), turnWords: [], undoable: 0 };
+    lastTurn: recapOf(s), turnWords: [], undoable: 0, paused: false };
 }
 function resolveDeckEmpty(s) {
   if (s.currentRound >= optionsOf(s).rounds) return { ...s, phase: "endgame", running: false, activeCard: null, lastTurn: recapOf(s), undoable: 0 };
@@ -178,7 +185,7 @@ const bumpStat = (s, pid, key, by) => {
 const fresh = (s) => ({ deck: shuffle(s.bowl), discard: [], activeCard: null, currentRound: 1,
   activeTeamIdx: firstTeam(s), activePlayerId: null, scores: zeros(s.teams),
   timeLeft: optionsOf(s).turnSeconds, running: false, turnNumber: 1,
-  turnWords: [], undoable: 0, lastTurn: null, stats: {} });
+  turnWords: [], undoable: 0, lastTurn: null, stats: {}, paused: false, cardTime: {} });
 
 export const initial = {
   phase: "lobby", teams: [], players: [], bowl: [], wordCounts: {}, wordBy: {},
@@ -190,6 +197,8 @@ export const initial = {
   undoable: 0,     // how many of those can still be taken back
   lastTurn: null,  // recap of the turn that just ended
   stats: {},       // per player: turns given, words their team got from them
+  paused: false,   // the host stopped the clock mid-turn
+  cardTime: {},    // seconds each word has spent in a giver's hand, all rounds
 };
 
 export function reducer(state, a) {
@@ -318,9 +327,13 @@ export function reducer(state, a) {
       // `seconds` lets the host reconcile against the wall clock - if its
       // phone throttled or paused timers (screen lock, backgrounding), one
       // catch-up TICK drains the real elapsed time instead of a single second.
-      const t = state.timeLeft - Math.max(1, Math.floor(a.seconds || 1));
-      if (t > 0) return { ...state, timeLeft: t };
-      return advanceTurn({ ...state, timeLeft: 0 }, true);
+      const secs = Math.max(1, Math.floor(a.seconds || 1));
+      const t = state.timeLeft - secs;
+      // Charge the time to the card in hand, for the "toughest words" at the end.
+      const w = state.activeCard, spent = Math.min(secs, state.timeLeft);
+      const cardTime = w ? { ...(state.cardTime || {}), [w]: ((state.cardTime || {})[w] || 0) + spent } : state.cardTime;
+      if (t > 0) return { ...state, timeLeft: t, cardTime };
+      return advanceTurn({ ...state, timeLeft: 0, cardTime }, true);
     }
     case "RESUME": {
       if (state.phase !== "transition" || a.fromId !== state.activePlayerId) return state;
@@ -333,7 +346,14 @@ export function reducer(state, a) {
     // bowl emptied that way could never finish the round. (Found by TLC, see
     // specs/MurraysGame.tla: CardConservation.)
     case "FORCE_NEXT": return ["ready", "play", "transition"].includes(state.phase) ? advanceTurn({ ...state, running: false }, true) : state;
-    case "END_GAME": return state.phase === "lobby" || state.phase === "endgame" ? state : { ...state, phase: "endgame", running: false };
+    // Host stops the clock mid-turn (doorbell, rules dispute, spilled drink).
+    // Nothing can be scored, undone or skipped until it's running again.
+    case "PAUSE": return state.phase === "play" && state.running ? { ...state, running: false, paused: true } : state;
+    case "UNPAUSE": return state.phase === "play" && state.paused ? { ...state, running: true, paused: false } : state;
+    // Host moves a player to another group (lobby only).
+    case "MOVE_PLAYER": return state.phase === "lobby" && state.teams.some((t) => t.id === a.teamId) && state.players.some((p) => p.id === a.id)
+      ? { ...state, players: state.players.map((p) => p.id === a.id ? { ...p, teamId: a.teamId } : p) } : state;
+    case "END_GAME": return state.phase === "lobby" || state.phase === "endgame" ? state : { ...state, phase: "endgame", running: false, paused: false };
     case "PLAY_AGAIN": return state.phase !== "endgame" ? state : { ...state, phase: "ready", ...fresh(state) };
     // Back to the lobby with the same crew and groups but an empty wordlist,
     // so everyone writes new words (and the host can change the house rules).
@@ -371,6 +391,11 @@ export function viewFor(s, pid) {
     lastTurn: (s.phase === "ready" || s.phase === "endgame") ? (s.lastTurn || null) : null,
     suggested: s.phase === "ready" && !passed && upNext && teamPlayers(s, s.activeTeamIdx).length > 1 ? { id: upNext.id, name: upNext.name } : null,
     mvp: best ? { name: best.name, words: stats[best.id].words, teamId: best.teamId } : null,
+    paused: !!s.paused,
+    // The words that ate the most clock - revealed only on the final scoreboard.
+    toughest: s.phase === "endgame"
+      ? Object.entries(s.cardTime || {}).filter(([, t]) => t >= 5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word, secs]) => ({ word, secs }))
+      : [],
     phase: s.phase, round: r && { ...r }, teams: s.teams,
     teamUpId: up?.id, teamUpName: up?.name, teamUpColor: up?.color,
     activeName: s.players.find((p) => p.id === s.activePlayerId)?.name || "",

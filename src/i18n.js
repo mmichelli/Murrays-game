@@ -60,7 +60,7 @@ const STRINGS = {
       howTitle: "How it works",
       how: [
         { h: "Get everyone in", p: "One phone creates the game. The rest scan a QR code - or just pass one phone around." },
-        { h: "Fill the bowl", p: "Everybody drops in a few words: people, places, in-jokes. Stuck? Murray's deck has over 200 more." },
+        { h: "Fill the bowl", p: "Everybody drops in a few words: people, places, in-jokes. Stuck? Deal from a deck - South African, Norwegian or classic." },
         { h: "Race through the rounds", p: "Teams take turns against the clock. Same words every round, fewer ways to give clues." },
       ],
       roundsTitle: "The rounds",
@@ -77,7 +77,7 @@ const STRINGS = {
       hosting: "You're hosting", createRoom: "Create the game", host: "Host",
       keepOpen: "Heads up - your phone runs the game. Keep this page open the whole time you play; if it closes, the game ends for everyone.",
       forceNext: "Skip this turn", endGame: "End game", playAgain: "Play again, same wordlist",
-      sure: "Sure? Tap again",
+      sure: "Sure? Tap again", pause: "Pause", unpause: "Resume clock",
     },
     steps: { invite: "Invite", groups: "Groups", bowl: "Wordlist" },
     options: {
@@ -133,7 +133,7 @@ const STRINGS = {
     play: {
       correct: "CORRECT", spacebar: "(Spacebar)",
       noSkip: "No skipping.", tapCard: "Tap the card or the button when they get it.",
-      undo: "Undo", skip: "Skip", thisTurn: "this turn",
+      undo: "Undo", skip: "Skip", thisTurn: "this turn", paused: "Paused", pausedHint: "The host stopped the clock.",
       givingFor: "is giving clues for",
       guessOut: "Guess out loud. The word stays on their phone.",
     },
@@ -145,6 +145,7 @@ const STRINGS = {
     end: {
       tie: "It's a tie!", wins: ({ team }) => `${team} wins!`,
       roundByRound: "Round-by-round", team: "Team", total: "Total", gameOver: "Game over",
+      toughest: "Toughest words", secs: ({ n }) => `${n}s`,
       mvp: "Best clue-giver", mvpLine: ({ name, n }) => `${name} · ${n} words`,
       again: "Play again, same words", newWords: "New game, new words",
       share: "Share the result", shared: "Copied",
@@ -154,7 +155,8 @@ const STRINGS = {
     group: {
       empty: "empty", you: " (you)", host: " · host", offline: " · offline",
       youreIn: "You're in this group", joinThis: "Join this group",
-      noGroup: " · no group yet", addGroup: "add a group", nameLabel: "Group name", remove: "Remove group",
+      moveHint: "Tap a name to move them to the next group.", moveAria: ({ name }) => `Move ${name} to the next group`,
+      noGroup: " · no group yet", addGroup: "Add a group", nameLabel: "Group name", remove: "Remove group",
     },
     share: {
       connecting: "Connecting…", errorTitle: "Code taken - re-open", roomLabel: "Room",
@@ -164,12 +166,14 @@ const STRINGS = {
     words: {
       progressLead: "Your words", plenty: "that's plenty", typeWord: "Type a word…",
       deleteAria: ({ w }) => `Delete "${w}"`,
-      fillMine: ({ n }) => `Fill my ${n} from Murray's deck`,
+      fillMine: ({ n }) => `Deal me ${n} from the deck`,
     },
     deck: {
+      label: "Deck", pick: "Which deck to deal from",
+      names: { murray: "Murray's", norsk: "Norsk", classic: "Classic" },
       allIn: "The whole deck is already in the wordlist.",
-      fillBowl: ({ n }) => `Fill the wordlist from Murray's deck (+${n})`,
-      addMore: ({ n }) => `Add ${n} more from Murray's deck`,
+      fillBowl: ({ n }) => `Fill the wordlist from the deck (+${n})`,
+      addMore: ({ n }) => `Add ${n} more from the deck`,
     },
     lang: { label: "Language" },
     teamNames: [
@@ -198,7 +202,7 @@ const STRINGS = {
       howTitle: "Slik fungerer det",
       how: [
         { h: "Få med alle", p: "Én telefon lager spillet. Resten skanner en QR-kode - eller så sender dere bare én telefon rundt." },
-        { h: "Fyll bollen", p: "Alle legger inn noen ord: folk, steder, interne vitser. Tom for ideer? Murrays kortstokk har over 200 til." },
+        { h: "Fyll bollen", p: "Alle legger inn noen ord: folk, steder, interne vitser. Tom for ideer? Del ut fra en kortstokk - norsk, sørafrikansk eller klassisk." },
         { h: "Kappløp gjennom rundene", p: "Lagene bytter på å spille mot klokka. Samme ord hver runde, færre måter å gi hint på." },
       ],
       roundsTitle: "Rundene",
@@ -215,7 +219,7 @@ const STRINGS = {
       hosting: "Du er vert", createRoom: "Lag spillet", host: "Vert",
       keepOpen: "Obs - telefonen din kjører spillet. Hold denne siden åpen hele tiden mens dere spiller; lukkes den, avsluttes spillet for alle.",
       forceNext: "Hopp over turen", endGame: "Avslutt spillet", playAgain: "Spill igjen, samme ordliste",
-      sure: "Sikker? Trykk igjen",
+      sure: "Sikker? Trykk igjen", pause: "Pause", unpause: "Start klokka igjen",
     },
     steps: { invite: "Inviter", groups: "Grupper", bowl: "Ordliste" },
     options: {
@@ -271,7 +275,7 @@ const STRINGS = {
     play: {
       correct: "RIKTIG", spacebar: "(Mellomrom)",
       noSkip: "Ingen hopping.", tapCard: "Trykk på kortet eller knappen når de gjetter riktig.",
-      undo: "Angre", skip: "Hopp over", thisTurn: "denne turen",
+      undo: "Angre", skip: "Hopp over", thisTurn: "denne turen", paused: "Pause", pausedHint: "Verten har stoppet klokka.",
       givingFor: "gir hint for",
       guessOut: "Gjett høyt. Ordet blir på telefonen deres.",
     },
@@ -283,6 +287,7 @@ const STRINGS = {
     end: {
       tie: "Uavgjort!", wins: ({ team }) => `${team} vinner!`,
       roundByRound: "Runde for runde", team: "Lag", total: "Totalt", gameOver: "Spillet er over",
+      toughest: "De vanskeligste ordene", secs: ({ n }) => `${n}s`,
       mvp: "Beste hintgiver", mvpLine: ({ name, n }) => `${name} · ${n} ord`,
       again: "Spill igjen, samme ord", newWords: "Nytt spill, nye ord",
       share: "Del resultatet", shared: "Kopiert",
@@ -292,7 +297,8 @@ const STRINGS = {
     group: {
       empty: "tom", you: " (deg)", host: " · vert", offline: " · frakoblet",
       youreIn: "Du er i denne gruppen", joinThis: "Bli med i denne gruppen",
-      noGroup: " · ingen gruppe ennå", addGroup: "legg til en gruppe", nameLabel: "Gruppenavn", remove: "Fjern gruppe",
+      moveHint: "Trykk på et navn for å flytte dem til neste gruppe.", moveAria: ({ name }) => `Flytt ${name} til neste gruppe`,
+      noGroup: " · ingen gruppe ennå", addGroup: "Legg til en gruppe", nameLabel: "Gruppenavn", remove: "Fjern gruppe",
     },
     share: {
       connecting: "Kobler til…", errorTitle: "Koden er opptatt - åpne på nytt", roomLabel: "Rom",
@@ -302,12 +308,14 @@ const STRINGS = {
     words: {
       progressLead: "Dine ord", plenty: "det holder", typeWord: "Skriv et ord…",
       deleteAria: ({ w }) => `Slett "${w}"`,
-      fillMine: ({ n }) => `Fyll mine ${n} fra Murrays kortstokk`,
+      fillMine: ({ n }) => `Gi meg ${n} fra kortstokken`,
     },
     deck: {
+      label: "Kortstokk", pick: "Hvilken kortstokk det deles fra",
+      names: { murray: "Murrays", norsk: "Norsk", classic: "Klassisk" },
       allIn: "Hele kortstokken er allerede i ordlisten.",
-      fillBowl: ({ n }) => `Fyll ordlisten fra Murrays kortstokk (+${n})`,
-      addMore: ({ n }) => `Legg til ${n} til fra Murrays kortstokk`,
+      fillBowl: ({ n }) => `Fyll ordlisten fra kortstokken (+${n})`,
+      addMore: ({ n }) => `Legg til ${n} til fra kortstokken`,
     },
     lang: { label: "Språk" },
     teamNames: [
@@ -341,6 +349,9 @@ export function makeT(lang) {
     return v === undefined ? key : v;
   };
 }
+// The deck a device starts on: the Norwegian one for Norwegian speakers,
+// Murray's South African one otherwise. (The player can switch.)
+export const defaultDeck = (lang) => (lang === "no" ? "norsk" : "murray");
 // Pick a fun, themed team name in `lang`, avoiding any already in `taken`.
 // Falls back to a plain "Team N" once the pool is exhausted (or unknown lang).
 export function randomTeamName(lang, taken = []) {

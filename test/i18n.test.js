@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { LANGS, DEFAULT_LANG, browserLang, detectLang, saveLang, makeT, roundText, randomTeamName } from "../src/i18n.js";
+import { LANGS, DEFAULT_LANG, browserLang, detectLang, saveLang, makeT, roundText, randomTeamName, defaultDeck } from "../src/i18n.js";
 import { ROUNDS } from "../src/engine.js";
 
 // Stand in a navigator + localStorage so the browser-facing helpers are
@@ -171,3 +171,26 @@ function randomTeamNamesPool(lang) {
   }
   return taken;
 }
+
+describe("translations stay in step", () => {
+  // Every key the UI can ask for must exist in both languages - a missing
+  // Norwegian string silently falls back to English.
+  const KEYS = [
+    "common.you", "common.leaveHost", "landing.howTitle", "landing.free", "options.title", "options.onePhoneHint",
+    "lobby.shuffle", "ready.passTo", "ready.suggestedYou", "play.undo", "play.skip", "play.paused", "play.pausedHint",
+    "host.pause", "host.unpause", "host.sure", "end.toughest", "end.again", "end.newWords", "end.share",
+    "deck.label", "deck.names.murray", "deck.names.norsk", "deck.names.classic", "group.moveHint",
+  ];
+  it("has every new key in English and Norwegian", () => {
+    const en = makeT("en"), no = makeT("no");
+    for (const k of KEYS) {
+      expect(en(k), k).not.toBe(k);
+      expect(no(k), k).not.toBe(k);
+      if (!k.startsWith("deck.names") && k !== "host.pause") expect(no(k), k).not.toBe(en(k));
+    }
+  });
+  it("starts Norwegian speakers on the Norwegian deck", () => {
+    expect(defaultDeck("no")).toBe("norsk");
+    expect(defaultDeck("en")).toBe("murray");
+  });
+});
