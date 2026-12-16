@@ -512,9 +512,9 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
   const canStart = teamsReady && placed && bowlReady && connected;
   const setOpt = (o) => dispatch({ type: "SET_OPTIONS", options: o });
   const steps = [
-    { label: t("steps.invite"), done: connected },
-    { label: t("steps.groups"), done: teamsReady && placed },
-    { label: t("steps.bowl"), done: bowlReady },
+    { label: t("steps.invite"), done: connected, n: here.length },
+    { label: t("steps.groups"), done: teamsReady && placed, n: state.teams.length },
+    { label: t("steps.bowl"), done: bowlReady, n: state.bowl.length },
   ];
 
   const teams = state.teams.map((t, i) => ({
@@ -528,10 +528,14 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
 
   return (
     <div className="fb-stack">
-      <div className="fb-steps">
+      <div className="fb-stagebg" aria-hidden="true" />
+      {/* Three live counters that double as tabs: people, groups, words. */}
+      <div className="fb-steps" role="tablist">
         {steps.map((s, i) => (
-          <button key={s.label} className={`fb-step ${tab === i ? "on" : ""} ${s.done ? "done" : ""}`} onClick={() => setTab(i)}>
-            <span className="fb-stepn">{s.done ? <CheckIcon /> : i + 1}</span>{s.label}
+          <button key={s.label} role="tab" aria-selected={tab === i} className={`fb-step ${tab === i ? "on" : ""} ${s.done ? "done" : ""}`} onClick={() => setTab(i)}>
+            <span className="fb-stepnum" key={s.n}>{s.n}</span>
+            <span className="fb-steplabel">{s.label}</span>
+            {s.done && <span className="fb-stepcheck"><CheckIcon /></span>}
           </button>
         ))}
       </div>
@@ -554,6 +558,7 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
             onRemoveTeam={(id) => dispatch({ type: "REMOVE_TEAM", id })}
             onShuffle={state.players.length >= 3 ? () => dispatch({ type: "SHUFFLE_TEAMS" }) : null}
             onMove={(id, teamId) => dispatch({ type: "MOVE_PLAYER", id, teamId })}
+            target={WORDS_PER_PLAYER}
           />
           <button className="fb-btn fb-ghost" onClick={() => setTab(2)}>{t("lobby.nextBowl")}<ChevronIcon className="fb-ico-r" /></button>
         </div>
@@ -561,7 +566,7 @@ function HostLobby({ state, dispatch, hostId, roomCode, peerStatus, onExit }) {
 
       {tab === 2 && (
         <div className="fb-card fb-stack">
-          <p className="fb-wordtotal"><b>{state.bowl.length}</b> {t("lobby.total")}</p>
+          <BowlMeter count={state.bowl.length} players={state.players.length} min={MIN_WORDS} />
           <WordAdder onAdd={(ws) => dispatch({ type: "ADD_WORDS", words: ws, by: hostId })}
             onRemove={(w) => dispatch({ type: "REMOVE_WORD", word: w, by: hostId })}
             words={state.bowl.filter((w) => (state.wordBy || {})[w.toLowerCase()] === hostId)}
@@ -813,12 +818,40 @@ function ClientApp({ onExit, initialRoom }) {
     <GameView view={view} onIntent={(action) => send({ t: "intent", action })} optimistic />
   </>);
 
+  if (step === "lobby" && lobby) return (
+    <div className="fb-stack">
+      <div className="fb-stagebg" aria-hidden="true" />
+      <ReconnectBanner show={reconnecting} online={online} />
+      <div className="fb-card fb-stack">
+        <h1 className="fb-h1 fb-inroom">{t("client.inRoom")} <span className="fb-code">{code}</span></h1>
+        <GroupBoard
+          teams={lobby.teams} roster={lobby.roster} myId={myId} myTeamId={myTeam}
+          onPick={pickTeam}
+          onRename={(id, nm) => send({ t: "renameTeam", id, name: nm })}
+          onAddTeam={() => send({ t: "addTeam" })}
+          canAddTeam={lobby.teams.length < lobby.maxTeams}
+          target={target}
+        />
+      </div>
+      <div className="fb-card fb-stack">
+        <WordAdder onAdd={(ws) => send({ t: "words", words: ws })}
+          onRemove={(w) => send({ t: "removeWord", word: w })}
+          words={lobby.yourWords || []} count={myWords} target={target} />
+      </div>
+      {/* Always in view: how full the bowl is and what we are waiting for. */}
+      <div className="fb-startbar">
+        <div className={`fb-waitcard ${myTeam ? "" : "todo"}`} role="status">
+          <BowlMeter count={lobby.bowlCount} players={lobby.roster.length} min={lobby.minWords ?? MIN_WORDS} />
+          <p className="fb-waitline">{myTeam ? <><span className="fb-waitdots" aria-hidden="true"><i /><i /><i /></span>{t("client.waitHost")}</> : t("client.joinGroupReady")}</p>
+          <RulesLine options={lobby.options} />
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="fb-card fb-stack">
-      <ReconnectBanner show={reconnecting && step === "lobby"} online={online} />
-      {step === "lobby" && lobby
-        ? <h1 className="fb-h1 fb-inroom">{t("client.inRoom")} <span className="fb-code">{code}</span></h1>
-        : <h1 className="fb-h1">{t("client.joinRoom")}</h1>}
+      <h1 className="fb-h1">{t("client.joinRoom")}</h1>
       {step === "form" && (<>
         {initialRoom && <p className="fb-muted"><Tr value={t("client.joiningRoom", { code: initialRoom })} boldClass="fb-code" /></p>}
         <label className="fb-label">{t("common.yourName")}<input className="fb-input" value={name} onChange={(e) => setName(e.target.value)}
@@ -834,23 +867,6 @@ function ClientApp({ onExit, initialRoom }) {
           {status && <p className="fb-connhint">{status}</p>}
         </div>
       )}
-      {step === "lobby" && lobby && (<>
-        <GroupBoard
-          teams={lobby.teams} roster={lobby.roster} myId={myId} myTeamId={myTeam}
-          onPick={pickTeam}
-          onRename={(id, nm) => send({ t: "renameTeam", id, name: nm })}
-          onAddTeam={() => send({ t: "addTeam" })}
-          canAddTeam={lobby.teams.length < lobby.maxTeams}
-        />
-        <WordAdder onAdd={(ws) => send({ t: "words", words: ws })}
-          onRemove={(w) => send({ t: "removeWord", word: w })}
-          words={lobby.yourWords || []} count={myWords} target={target} />
-        <div className="fb-lobbyfoot">
-          <p className="fb-wordtotal"><b>{lobby.bowlCount}</b> {t("lobby.total")}</p>
-          <RulesLine options={lobby.options} />
-          <p className="fb-tiny">{myTeam ? t("client.waitHost") : t("client.joinGroupReady")}</p>
-        </div>
-      </>)}
     </div>
   );
 }
@@ -1283,7 +1299,7 @@ function Standings({ v }) {
 /* --------------------------- small parts -------------------------- */
 // Shared by host + clients: every group with a live count, who's in it,
 // an editable name, and a tap-to-join button. Host also gets a remove (×).
-function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam, onShuffle, onMove }) {
+function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam, canAddTeam, onRemoveTeam, onShuffle, onMove, target = 0 }) {
   const tr = useT();
   const members = (tid) => roster.filter((p) => p.teamId === tid);
   const unplaced = roster.filter((p) => !p.teamId);
@@ -1304,7 +1320,7 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
               {members(t.id).length === 0
                 ? <span className="fb-empty">{tr("group.empty")}</span>
                 : members(t.id).map((p) => {
-                  const body = <><span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{p.isHost ? tr("group.host") : ""}{p.connected === false ? tr("group.offline") : ""}</>;
+                  const body = <><span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{p.isHost ? tr("group.host") : ""}{p.connected === false ? tr("group.offline") : ""}<WordPips n={p.words} target={target} /></>;
                   const cls = `fb-chip ${p.connected === false ? "off" : ""}`;
                   // The host can tap anyone else's name to send them to the next group.
                   return onMove && p.id !== myId && teams.length > 1
@@ -1323,7 +1339,7 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
         <div className="fb-rosterwrap">
           {unplaced.map((p) => (
             <span key={p.id} className="fb-chip" style={{ "--tc": "#9b927f" }}>
-              <span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{tr("group.noGroup")}
+              <span className="fb-dot" /> {p.name}{p.id === myId ? tr("group.you") : ""}{tr("group.noGroup")}<WordPips n={p.words} target={target} />
             </span>
           ))}
         </div>
@@ -1333,6 +1349,29 @@ function GroupBoard({ teams, roster, myId, myTeamId, onPick, onRename, onAddTeam
         {canAddTeam && <button className="fb-btn fb-ghost" onClick={onAddTeam}><PlusIcon className="fb-ico-l" />{tr("group.addGroup")}</button>}
         {onShuffle && <button className="fb-btn fb-ghost" onClick={onShuffle}><ShuffleIcon className="fb-ico-l" />{tr("lobby.shuffle")}</button>}
       </div>
+    </div>
+  );
+}
+// How many words someone has put in, next to their name: a tick once they
+// have done their share, so the host can see who to nudge.
+function WordPips({ n = 0, target }) {
+  const tr = useT();
+  if (!target) return null;
+  const done = n >= target;
+  return <span className={`fb-pips ${done ? "done" : ""}`} title={tr("group.wordsAria", { n, target })} aria-label={tr("group.wordsAria", { n, target })}>{done ? <CheckIcon /> : `${n}/${target}`}</span>;
+}
+// The bowl filling up: a bar towards "everyone did their share".
+function BowlMeter({ count, players, min }) {
+  const t = useT();
+  const goal = Math.max(min, players * WORDS_PER_PLAYER);
+  const state = count < min ? "low" : count < goal ? "ok" : "full";
+  return (
+    <div className={`fb-meter ${state}`}>
+      <div className="fb-meterhead">
+        <span className="fb-wordtotal"><b key={count}>{count}</b> {t("lobby.total")}</span>
+        <span className="fb-meternote">{state === "low" ? t("lobby.meterNeed", { n: min - count }) : state === "ok" ? t("lobby.meterOk") : t("lobby.meterFull")}</span>
+      </div>
+      <div className="fb-meterbar" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(count, goal)}><i style={{ width: `${Math.min(100, Math.round((count / goal) * 100))}%` }} /></div>
     </div>
   );
 }
@@ -1360,18 +1399,19 @@ function RoomShare({ code, status }) {
   };
   const canShare = typeof navigator !== "undefined" && !!navigator.share;
   const dot = status === "online" ? "var(--green)" : status === "error" ? "var(--red)" : "var(--amber)";
-  const title = status === "online"
-    ? <>{t("share.roomLabel")} <b className="fb-code">{code}</b></>
-    : status === "error" ? t("share.errorTitle") : t("share.connecting");
+  const title = status === "online" ? t("share.codeLabel") : status === "error" ? t("share.errorTitle") : t("share.connecting");
   return (
-    <div className="fb-card fb-stack fb-center">
+    <div className="fb-card fb-stack fb-center fb-ticket">
       <h2 className="fb-h2 fb-sharetitle"><span className="fb-statusdot" style={{ background: dot }} /> {title}</h2>
+      <div className="fb-bigcode" aria-label={code}>{String(code).split("").map((ch, i) => <span key={i}>{ch}</span>)}</div>
+      <div className="fb-tear" aria-hidden="true" />
       {qr && <img className="fb-qr" src={qr} alt={t("share.qrAlt")} width={200} height={200} />}
-      <input className="fb-input mono fb-linkfield" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t("share.roomLink")} />
+      <p className="fb-tiny fb-centertext">{t("share.scanHint")}</p>
       <div className="fb-row fb-sharebtns">
-        <button className="fb-btn" onClick={copy}>{copied ? <>{t("share.copied")}<CheckIcon className="fb-ico-r" /></> : t("share.copyLink")}</button>
-        {canShare && <button className="fb-btn fb-ghost" onClick={share}>{t("share.shareDots")}</button>}
+        {canShare && <button className="fb-btn" onClick={share}><ShareIcon className="fb-ico-l" />{t("share.shareDots")}</button>}
+        <button className={`fb-btn ${canShare ? "fb-ghost" : ""}`} onClick={copy}>{copied ? <>{t("share.copied")}<CheckIcon className="fb-ico-r" /></> : t("share.copyLink")}</button>
       </div>
+      <input className="fb-input mono fb-linkfield" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={t("share.roomLink")} />
     </div>
   );
 }
