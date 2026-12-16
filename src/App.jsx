@@ -7,9 +7,10 @@ import { play, unlockAudio, isMuted, setMuted, keepAwake } from "./sfx.js";
 import { LANGS, detectLang, saveLang, makeT, randomTeamName, defaultDeck } from "./i18n.js";
 import {
   RoundIcon, MurrayPix, AlarmIcon, LoaderIcon, ChevronIcon, CheckIcon, CloseIcon, PlusIcon, PlayIcon, AlertIcon,
-  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
+  UndoIcon, SkipIcon, TrophyIcon, ShuffleIcon, ShareIcon, SoundOnIcon, MoonIcon, SoundOffIcon, PhoneIcon, RepeatIcon,
 } from "./pixel.jsx";
 import { CSS } from "./styles.js";
+import { currentTheme, setTheme, applyTheme, watchSystemTheme } from "./theme.js";
 
 /* ---------------------------- language ---------------------------- *
  * One context carries the chosen language + a translator down to every
@@ -206,6 +207,20 @@ function SoundToggle() {
     </button>
   );
 }
+// Light/dark - follows the device until tapped, then remembered per device.
+function ThemeToggle() {
+  const t = useT();
+  const [theme, setThemeState] = useState(currentTheme);
+  useEffect(() => { applyTheme(theme); return watchSystemTheme(setThemeState); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const dark = theme === "dark";
+  const flip = () => { const next = dark ? "light" : "dark"; setTheme(next); setThemeState(next); };
+  const label = dark ? t("common.themeDark") : t("common.themeLight");
+  return (
+    <button type="button" className={`fb-lang fb-sound ${dark ? "on" : ""}`} aria-pressed={dark} title={label} aria-label={label} onClick={flip}>
+      <MoonIcon />
+    </button>
+  );
+}
 function AppInner() {
   const t = useT();
   const { accent } = useAccent();
@@ -238,7 +253,7 @@ function AppInner() {
       <div className="fb-shell">
         <div className={`fb-topbar ${role ? "inroom" : ""}`}>
           {role && <button type="button" className="fb-brand" onClick={goHome} title={t("common.home")} aria-label={t("common.home")}>MURRAY'S GAME</button>}
-          <div className="fb-tools"><LangSwitcher /><SoundToggle /></div>
+          <div className="fb-tools"><LangSwitcher /><SoundToggle /><ThemeToggle /></div>
         </div>
         {!role && <Landing onPick={setRole} />}
         {role === "host" && <HostApp onExit={() => setRole(null)} />}
@@ -983,7 +998,7 @@ function Ready({ v, onIntent }) {
       <RoundLine r={r} />
       <Recap v={v} />
       <div className="fb-uplabel">{v.passed ? tr("ready.passTo") : mineUp ? tr("ready.yourTurn") : tr("ready.nowUp")}</div>
-      <FitText className="fb-h1 fb-xl" style={{ color: v.teamUpColor }} text={v.teamUpName} min={20} />
+      <FitText className="fb-h1 fb-xl fb-tct" text={v.teamUpName} min={20} />
       {v.canClaim ? (<>
         {v.suggested && <p className="fb-suggest">{v.suggested.id === v.myId ? tr("ready.suggestedYou") : tr("ready.suggested", { name: v.suggested.name })}</p>}
         {tr(`round.${r.n}.setup`) && <p className="fb-muted">{tr(`round.${r.n}.setup`)}</p>}
@@ -1113,8 +1128,8 @@ function Play({ v, onIntent, optimistic }) {
         <p className="fb-noskip">{v.skips ? tr("play.tapCard") : tr("play.noSkip")}</p>
       </>) : (
         <div className="fb-watch">
-          {v.onePhone ? <p><b style={{ color: v.teamUpColor }}>{v.teamUpName}</b></p>
-            : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b style={{ color: v.teamUpColor }}>{v.teamUpName}</b>.</p>}
+          {v.onePhone ? <p><b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b></p>
+            : <p><b>{v.activeName}</b> {tr("play.givingFor")} <b className="fb-tct" style={{ "--tc": v.teamUpColor }}>{v.teamUpName}</b>.</p>}
           <p className="fb-tiny">{v.myTeamId === v.teamUpId ? tr("play.guessOut") : tr("ready.referee")}</p>
           <Rules r={r} />
         </div>
@@ -1173,7 +1188,7 @@ function Endgame({ v, onHost }) {
       <div className="fb-endhead" style={{ "--tc": winners[0].color }}>
         <span className="fb-trophy"><TrophyIcon /></span>
         <div className="fb-uplabel">{tr("end.gameOver")}</div>
-        <FitText className="fb-h1 fb-xl" style={{ color: winners[0].color }} text={winners.length > 1 ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} min={20} />
+        <FitText className="fb-h1 fb-xl fb-tct" style={{ "--tc": winners[0].color }} text={winners.length > 1 ? tr("end.tie") : tr("end.wins", { team: winners[0].name })} min={20} />
       </div>
       {ranked.map((t, i) => (
         <div className={`fb-rankrow ${total(t.id) === top ? "top" : ""}`} key={t.id} style={{ "--tc": t.color, "--w": `${top ? Math.round((total(t.id) / top) * 100) : 0}%` }}>
@@ -1196,7 +1211,7 @@ function Endgame({ v, onHost }) {
       )}
       <div className="fb-scroll"><table className="fb-table">
         <thead><tr><th>{tr("end.team")}</th>{rounds.map((r) => <th key={r.n} title={tr(`round.${r.n}.name`)}><span className="fb-th2"><RoundIcon n={r.n} className="fb-pixicon-th" /></span></th>)}<th>{tr("end.total")}</th></tr></thead>
-        <tbody>{ranked.map((t) => <tr key={t.id}><td style={{ color: t.color }}>{t.name}</td>{rounds.map((r) => <td key={r.n}>{(v.scores[t.id] || [])[r.n - 1] ?? 0}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
+        <tbody>{ranked.map((t) => <tr key={t.id}><td className="fb-tct" style={{ "--tc": t.color }}>{t.name}</td>{rounds.map((r) => <td key={r.n}>{(v.scores[t.id] || [])[r.n - 1] ?? 0}</td>)}<td><b>{total(t.id)}</b></td></tr>)}</tbody>
       </table></div>
       {onHost ? (<>
         <button className="fb-btn fb-big" onClick={() => onHost("PLAY_AGAIN")}><RepeatIcon className="fb-ico-l" />{tr("end.again")}</button>

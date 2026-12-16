@@ -54,6 +54,7 @@ const STRINGS = {
       leaveHost: "Leave this game? You're the host - it ends for everyone.",
       leaveClient: "Leave this game?",
       soundOn: "Sound is on - tap to mute", soundOff: "Sound is off - tap to unmute",
+      themeLight: "Light mode - tap for dark", themeDark: "Dark mode - tap for light",
     },
     landing: {
       free: "Free · no accounts · nothing to install",
@@ -196,6 +197,7 @@ const STRINGS = {
       leaveHost: "Forlate spillet? Du er vert - det avsluttes for alle.",
       leaveClient: "Forlate spillet?",
       soundOn: "Lyden er på - trykk for å dempe", soundOff: "Lyden er av - trykk for å slå på",
+      themeLight: "Lys modus - trykk for mørk", themeDark: "Mørk modus - trykk for lys",
     },
     landing: {
       free: "Gratis · ingen konto · ingenting å installere",
