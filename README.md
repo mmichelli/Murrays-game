@@ -7,7 +7,7 @@
 
 Runs entirely peer-to-peer in the browser - **no backend, no accounts, no install.**
 
-▶ **Play it:** https://mmichelli.github.io/Murrays-game/
+▶ **Play it:** https://murrays-game.michelli.no/
 
 **What you'll need:** a group of friends and a phone with a modern browser (Chrome, Safari, Edge). Either everyone joins on their own phone (same WiFi is most reliable), or you switch on **Pass one around** and play the whole game on a single phone. No app to download - just open the link.
 

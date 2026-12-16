@@ -39,8 +39,10 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Project site lives at https://<user>.github.io/Murrays-game/
-          BASE_PATH: /Murrays-game/
+          # Relative asset paths, so the same build works at the custom
+          # domain's root (https://murrays-game.michelli.no/) and under
+          # https://<user>.github.io/Murrays-game/.
+          BASE_PATH: ./
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
