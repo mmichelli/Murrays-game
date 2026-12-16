@@ -23,6 +23,7 @@ import shuffleSvg from "pixelarticons/svg/shuffle.svg?raw";
 import shareSvg from "pixelarticons/svg/share.svg?raw";
 import soundOnSvg from "pixelarticons/svg/volume-3.svg?raw";
 import soundOffSvg from "pixelarticons/svg/volume.svg?raw";
+import moonSvg from "pixelarticons/svg/moon.svg?raw";
 import phoneSvg from "pixelarticons/svg/smartphone.svg?raw";
 import repeatSvg from "pixelarticons/svg/repeat.svg?raw";
 
@@ -62,6 +63,7 @@ export const ShuffleIcon = pixIcon(shuffleSvg);
 export const ShareIcon = pixIcon(shareSvg);
 export const SoundOnIcon = pixIcon(soundOnSvg);
 export const SoundOffIcon = pixIcon(soundOffSvg);
+export const MoonIcon = pixIcon(moonSvg);
 export const PhoneIcon = pixIcon(phoneSvg);
 export const RepeatIcon = pixIcon(repeatSvg);
 
